@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<script src="js/sesion.js"></script>
+<script src="js/cuenta.js"></script>
+<script>
+  (function(){
+    var role = sessionStorage.getItem("sersale_role");
+    if (role === "director") return;
+    if (role === "operario") { window.location.href = "pedidos.html"; return; }
+    window.location.href = "index.html";
+  })();
+</script>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#12161A" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black" />
+<meta name="apple-mobile-web-app-title" content="Sersale" />
+<link rel="manifest" href="manifest.webmanifest" />
+<link rel="icon" href="favicon.ico" sizes="any" />
+<link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png" />
+<link rel="stylesheet" href="css/fonts.css" />
+<link rel="stylesheet" href="css/shell.css" />
+<script src="js/base.js"></script>
+<script src="js/shell.js"></script>
+<title>Leads — Frigorífico Sersale</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#F2F3F5;min-height:100vh;font-family:'IBM Plex Sans','Inter',system-ui,-apple-system,sans-serif;-webkit-font-smoothing:antialiased;color:#12161A}
+button{font-family:inherit}
+.hdr{background:#12161A;border-bottom:2px solid #A4232A;color:#EFEAE1;padding:18px 20px;position:sticky;top:0;z-index:100;box-shadow:0 6px 22px rgba(18,22,26,.28);display:flex;align-items:center}
+.hdr img{height:46px;width:auto;margin-right:12px}
+.hdr-t{font-family:'Barlow Condensed','IBM Plex Sans',sans-serif;letter-spacing:.035em;font-size:21px;font-weight:800;text-transform:uppercase}
+.hdr-s{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;opacity:.75;margin-top:2px;letter-spacing:.04em}
+.hdr-b{margin-left:auto;min-height:44px;padding:0 14px;border-radius:10px;border:1.5px solid rgba(239,234,225,.35);background:transparent;color:#EFEAE1;font-weight:700;font-size:13px;cursor:pointer}
+.hdr-b:disabled{opacity:.5}
+.con{max-width:680px;margin:0 auto;padding:14px 16px 120px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.chip{min-height:40px;padding:0 12px;border-radius:20px;border:1.5px solid #D8DCE0;background:#fff;font-weight:700;font-size:13px;color:#3E4A55;cursor:pointer}
+.chip[aria-pressed=true]{background:#12161A;border-color:#12161A;color:#EFEAE1}
+.aviso{font-size:13px;line-height:1.45;border-radius:12px;padding:12px 14px;margin-bottom:14px;background:#FFF6E5;border:1px solid #E9CF9A;color:#6B4A0E}
+.aviso.mal{background:#FDF1F1;border-color:#E3B4B7;color:#7A1A20}
+.aviso code{font-family:'IBM Plex Mono',ui-monospace,monospace;font-size:12px;word-break:break-all}
+.lead{background:#fff;border-radius:16px;border:1px solid #D8DCE0;box-shadow:0 2px 10px rgba(0,0,0,.05);padding:16px;margin-bottom:12px}
+.lead-c{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.lead-n{font-size:16px;font-weight:800;line-height:1.25}
+.lead-g{font-size:13px;color:#3E4A55;margin-top:2px}
+.est{flex:none;max-width:46%;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;border-radius:6px;padding:4px 8px;text-align:right;line-height:1.3}
+.est-atender{background:#E6F2EB;color:#2F6B4F}
+.est-espera{background:#EEF0F2;color:#5C666F}
+.est-descartado{background:#F7EAEA;color:#A4232A}
+.lead-d{font-size:12.5px;color:#5C666F;margin-top:8px;line-height:1.45}
+.lead-r{font-size:13.5px;line-height:1.45;margin-top:10px;padding:10px 12px;background:#F7F8F9;border:1px solid #E4E7EA;border-radius:10px}
+.lead-p{font-size:13.5px;line-height:1.45;margin-top:10px}
+.et{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#79828B;display:block;margin-bottom:2px}
+.wa{display:flex;align-items:center;justify-content:center;min-height:48px;margin-top:14px;border-radius:12px;background:#2F6B4F;color:#fff;font-weight:800;font-size:15px;text-decoration:none}
+.vacio{font-size:13.5px;color:#5C666F;text-align:center;padding:30px 10px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="hdr">
+  <img src="assets/logo.png" alt="Sersale" />
+  <div><div class="hdr-t">Leads</div><div class="hdr-s" id="lea-sub">Seguimiento de consultas</div></div>
+  <button type="button" class="hdr-b" id="lea-actualizar" onclick="leaCargar()">Actualizar</button>
+</div>
+<div class="con">
+  <div id="lea-aviso"></div>
+  <div class="chips" id="lea-chips" role="group" aria-label="Filtrar por estado"></div>
+  <div id="lea-lista"><div class="vacio">Leyendo la planilla…</div></div>
+</div>
+
+<script>
+// Leads: pantalla de SOLO LECTURA. Muestra la planilla de seguimiento de leads
+// (Google Sheets) que le pasa la función /api/leads. Acá no se guarda nada en la
+// base del CRM; lo último leído queda en este teléfono para verlo sin señal.
+var LEA_CLAVE = "sersale_leads_ultimo";
+var LEA_GRUPOS = [
+  { id: "atender", nombre: "Para atender" },
+  { id: "espera", nombre: "Sin respuesta" },
+  { id: "descartado", nombre: "Descartados" },
+  { id: "todos", nombre: "Todos" }
+];
+var leaDatos = null;   // { leads, leidoEn }
+var leaFiltro = null;  // null = todavía no eligió: se muestra "Para atender" si hay alguno
+var leaCargando = false;
+
+function leaEsc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function leaPlano(s){ return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
+
+/** A qué grupo va un lead según su Estado. Un estado que no se conoce va a "Para atender": mejor verlo de más. */
+function leaGrupo(l){
+  var e = leaPlano(l.estado);
+  if (/descart/.test(e)) return "descartado";
+  if (/sin respuesta/.test(e) || !e) return "espera";
+  return "atender";
+}
+/** Número para wa.me: solo dígitos, con 54 9 adelante si vino el número local de 10 dígitos. */
+function leaWhatsapp(n){
+  var d = String(n || "").replace(/\D/g, "").replace(/^00/, "");
+  if (d.length < 8) return "";
+  if (d.indexOf("54") === 0) return d;
+  if (d.charAt(0) === "0") d = d.slice(1);
+  return d.length === 10 ? "549" + d : d;
+}
+function leaHora(iso){
+  var f = new Date(iso);
+  if (isNaN(f)) return "";
+  var hoy = new Date();
+  var dia = f.toDateString() === hoy.toDateString() ? "hoy" : ("0" + f.getDate()).slice(-2) + "/" + ("0" + (f.getMonth() + 1)).slice(-2);
+  return dia + " " + ("0" + f.getHours()).slice(-2) + ":" + ("0" + f.getMinutes()).slice(-2);
+}
+
+function leaAviso(texto, mal){
+  document.getElementById("lea-aviso").innerHTML = texto ? '<div class="aviso' + (mal ? " mal" : "") + '" role="status">' + texto + "</div>" : "";
+}
+var LEA_ERRORES = {
+  sesion: "Para ver los leads, salí del sistema e ingresá de nuevo con tu usuario y clave.",
+  permiso: "Solo un Director puede ver los leads.",
+  configurar: "Falta conectar la planilla de leads. Se hace una sola vez, cargando la clave en Netlify.",
+  columnas: "La planilla cambió y no encuentro alguna columna (Nombre, WhatsApp o Estado). Revisá los encabezados de la fila 1.",
+  red: "No se pudo leer la planilla. Revisá la señal y tocá «Actualizar»."
+};
+
+function leaPintar(){
+  var leads = (leaDatos && leaDatos.leads) || [];
+  var cuenta = { atender: 0, espera: 0, descartado: 0, todos: leads.length };
+  leads.forEach(function(l){ cuenta[leaGrupo(l)]++; });
+  var filtro = leaFiltro || (cuenta.atender ? "atender" : "todos");
+
+  document.getElementById("lea-sub").textContent = leaDatos ? leads.length + (leads.length === 1 ? " lead" : " leads") + " · leído " + leaHora(leaDatos.leidoEn) : "Seguimiento de consultas";
+  document.getElementById("lea-chips").innerHTML = leaDatos ? LEA_GRUPOS.map(function(g){
+    return '<button type="button" class="chip" data-grupo="' + g.id + '" aria-pressed="' + (g.id === filtro) + '" onclick="leaFiltrar(\'' + g.id + '\')">' + g.nombre + " (" + cuenta[g.id] + ")</button>";
+  }).join("") : "";
+
+  var caja = document.getElementById("lea-lista");
+  if (!leaDatos) { caja.innerHTML = leaCargando ? '<div class="vacio">Leyendo la planilla…</div>' : ""; return; }
+  var orden = { atender: 0, espera: 1, descartado: 2 };
+  var ver = leads.filter(function(l){ return filtro === "todos" || leaGrupo(l) === filtro; })
+    .map(function(l, i){ return { l: l, i: i }; })
+    .sort(function(a, b){ return orden[leaGrupo(a.l)] - orden[leaGrupo(b.l)] || a.i - b.i; });
+  if (!ver.length) { caja.innerHTML = '<div class="vacio">' + (leads.length ? "No hay leads en este grupo." : "La planilla no tiene leads cargados.") + "</div>"; return; }
+  caja.innerHTML = ver.map(function(x){
+    var l = x.l, g = leaGrupo(l), wa = leaWhatsapp(l.whatsapp);
+    var negocio = [l.negocio, l.tipo].filter(Boolean).join(" · ");
+    var datos = [l.localidad, l.volumen, l.urgencia ? "urgencia " + l.urgencia.toLowerCase() : ""].filter(Boolean).join(" · ");
+    var extra = [l.productos ? "Le interesa: " + l.productos : "", l.fecha ? "Primer contacto: " + l.fecha : ""].filter(Boolean).join(" · ");
+    return '<div class="lead" data-lead="' + leaEsc(l.fila) + '">' +
+      '<div class="lead-c"><div><div class="lead-n">' + leaEsc(l.nombre || l.negocio || "Sin nombre") + "</div>" +
+      (negocio ? '<div class="lead-g">' + leaEsc(negocio) + "</div>" : "") + "</div>" +
+      '<span class="est est-' + g + '">' + leaEsc(l.estado || "Sin estado") + "</span></div>" +
+      (datos ? '<div class="lead-d">' + leaEsc(datos) + "</div>" : "") +
+      (extra ? '<div class="lead-d">' + leaEsc(extra) + "</div>" : "") +
+      (l.respuesta ? '<div class="lead-r"><span class="et">Última respuesta</span>' + leaEsc(l.respuesta) + "</div>" : "") +
+      (l.paso ? '<div class="lead-p"><span class="et">Próximo paso</span>' + leaEsc(l.paso) + "</div>" : "") +
+      (wa ? '<a class="wa" href="https://wa.me/' + wa + '" target="_blank" rel="noopener" aria-label="Abrir el WhatsApp de ' + leaEsc(l.nombre || l.negocio) + '">Abrir WhatsApp</a>' : "") +
+      "</div>";
+  }).join("");
+}
+function leaFiltrar(id){ leaFiltro = id; leaPintar(); }
+
+async function leaCargar(){
+  if (leaCargando) return;
+  leaCargando = true;
+  var boton = document.getElementById("lea-actualizar");
+  boton.disabled = true; boton.textContent = "Leyendo…";
+  leaPintar();
+  var error = null, detalle = null;
+  try {
+    var pase = null;
+    try { pase = await SersaleCuenta.pase(); } catch (e) {}
+    var res = await fetch("/api/leads", { headers: pase ? { Authorization: "Bearer " + pase } : {}, cache: "no-store" });
+    var d = await res.json().catch(function(){ return null; });
+    if (res.ok && d && Array.isArray(d.leads)) {
+      leaDatos = { leads: d.leads, leidoEn: d.leidoEn || new Date().toISOString() };
+      try { localStorage.setItem(LEA_CLAVE, JSON.stringify(leaDatos)); } catch (e) {}
+    } else {
+      error = (d && d.error) || "red";
+      detalle = d;
+    }
+  } catch (e) {
+    error = "red";
+  }
+  leaCargando = false;
+  boton.disabled = false; boton.textContent = "Actualizar";
+  if (!error) leaAviso("");
+  else {
+    var texto = error === "compartir"
+      ? "La planilla no está compartida con la cuenta que la lee. Compartila (como lector) con:<br><code>" + leaEsc(detalle && detalle.cuenta) + "</code>"
+      : (LEA_ERRORES[error] || LEA_ERRORES.red);
+    if (leaDatos) texto += " Abajo está lo último que se leyó (" + leaEsc(leaHora(leaDatos.leidoEn)) + ").";
+    leaAviso(texto, true);
+  }
+  leaPintar();
+}
+
+try {
+  var leaGuardado = JSON.parse(localStorage.getItem(LEA_CLAVE) || "null");
+  if (leaGuardado && Array.isArray(leaGuardado.leads)) leaDatos = leaGuardado;
+} catch (e) {}
+leaCargar();
+</script>
+</body>
+</html>

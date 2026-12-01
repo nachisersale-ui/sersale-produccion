@@ -148,6 +148,22 @@ backup.
   `cuenta.js`: si renovar el pase falla por algo que no es la red, se sigue sin
   pase en vez de trabar los envíos.
 
+**Leads** (01/12/2026, versión `c36b10dbb14b` en el real y en el de prueba):
+`crm/src/leads.html` (solo Director, desde Inicio), de SOLO LECTURA. Muestra la
+planilla de Google Sheets "Seguimiento Leads Sersale" (la actualiza otra sesión
+de Claude; el CRM no guarda leads en Firestore). La lee la primera función de
+Netlify del sitio, `crm/netlify/functions/leads.mjs` (`/api/leads`, sin
+dependencias): valida el pase de Firebase, exige `accesos/{uid}` de Director
+activo y lee la planilla con una cuenta de servicio de Google de solo lectura.
+
+- Variables en Netlify (los dos sitios): `LEADS_PLANILLA_ID` (ya cargada) y
+  `GOOGLE_CUENTA_DE_SERVICIO` (el JSON de la clave; la pega el dueño, nunca va
+  al repositorio ni al chat). Cambiar una variable exige volver a publicar.
+- Desde ahora se publica agregando
+  `--functions crm/netlify/functions` al `netlify deploy --no-build`; sin eso
+  la función desaparece del sitio.
+- Las columnas se buscan por el nombre del encabezado, no por posición.
+
 Pendiente de que el dueño confirme desde su iPhone:
 
 - Que guardar una reserva funcione contra la base real (las reglas de Firestore
