@@ -123,6 +123,31 @@ CADA UNA: totales de kilos, importes, "qué hay que tener" y la planilla
 multiplican por la cantidad (`rsvCant`, `rsvKgTot`). Columna "Cantidad" en el
 backup.
 
+**Reservas: comprobante, canal y cambios trabados** (01/12/2026):
+
+- Comprobante de reserva en PDF A5 (`crm/src/pedidos/07-reservas-comprobante.jsx`,
+  prefijo `rsc`): junta lo pendiente del mismo cliente (mismo nombre y mismo
+  contacto), con retiro, sucursal, seña y saldo. Botón "Comprobante" en cada
+  reserva y botón "Enviar comprobante" en el aviso al guardar una nueva. No
+  guarda nada y NO incluye las observaciones (son notas internas).
+- Campo opcional `canal` ("presencial" | "whatsapp" | null): cómo vino a reservar.
+- Entrega con remito (`crm/src/pedidos/07-reservas-entrega.jsx`, prefijo `rse`):
+  botón "Remito" en cada reserva. Pendiente: abre la pantalla de entrega (peso
+  real y precio de lo que se lleva, de todo lo pendiente del cliente), marca
+  entregada y emite el remito en PDF A5. Agrega a la reserva `kgReal` (kilos
+  reales de toda la reserva) y `remitoNro` ("R-AAMMDD-HHMM", sin contador para
+  poder emitirse con mala señal). Entregada con remito: lo vuelve a mandar. No
+  usa la colección `remitos` ni su numeración (no toca cuentas corrientes ni el
+  panel). El botón "✓ Entregada" de siempre sigue igual, sin remito.
+- El dueño reportó en su iPhone el cartel "Enviando N cambios…" colgado, con
+  cambios que no llegaban a la base (causa no confirmada; sospecha: conexión
+  muerta al volver a la app). Ahora `js/fb.js` reinicia la conexión si hay
+  conexión y los cambios no salen (y al volver a la app), y a los 45 s el cartel
+  pasa a rojo: "N cambios no se pudieron enviar · tocá acá para reintentar"
+  (recarga la página; los cambios siguen en el teléfono y se envían al abrir).
+  `cuenta.js`: si renovar el pase falla por algo que no es la red, se sigue sin
+  pase en vez de trabar los envíos.
+
 Pendiente de que el dueño confirme desde su iPhone:
 
 - Que guardar una reserva funcione contra la base real (las reglas de Firestore

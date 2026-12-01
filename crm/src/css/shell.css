@@ -387,6 +387,12 @@ body:has(.ss-fondo:not(.ss-sale)) .ss-toasts {
 .ss-sin-conexion.ss-enviando {
   background: #26536e;
 }
+.ss-sin-conexion.ss-trabado {
+  background: #a4232a;
+  cursor: pointer;
+  font-weight: 700;
+  text-decoration: underline;
+}
 
 @keyframes ss-sube {
   from {

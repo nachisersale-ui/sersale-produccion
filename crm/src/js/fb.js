@@ -375,8 +375,59 @@ const ESPERA_SENAL_LENTA_MS = 6000;
 let pendientes = 0; // cambios guardados en el teléfono que el servidor todavía no confirmó
 let deAntes = false; // quedaron cambios sin enviar de una sesión anterior
 function avisarPendientes() {
-  window.dispatchEvent(new CustomEvent("sersale:pendientes", { detail: { cantidad: pendientes, deAntes } }));
+  vigilarPendientes();
+  window.dispatchEvent(new CustomEvent("sersale:pendientes", { detail: { cantidad: pendientes, deAntes, trabado } }));
 }
+
+// ── Cambios que no salen aunque hay conexión ───────────────────────────────
+// En el iPhone, al volver a la app después de un rato, la conexión con la base
+// puede quedar "muerta" sin que nadie lo note: los cambios quedan en el
+// teléfono y el cartel dice "Enviando…" para siempre. Si hay conexión y los
+// cambios no salen, se reinicia la conexión (dos veces como mucho) y, si
+// siguen sin salir, se avisa en el cartel para que la persona reintente
+// (recargar la página: los cambios quedan guardados y se envían al volver).
+const TRABADO_MS = (PRUEBA && window.__SERSALE_TRABADO_MS__) || 45000;
+let pendienteDesde = 0;
+let trabado = false;
+let empujones = 0;
+let relojTrabado = null;
+function vigilarPendientes() {
+  if (pendientes > 0 || deAntes) {
+    if (!pendienteDesde) pendienteDesde = Date.now();
+    if (!relojTrabado) relojTrabado = setInterval(revisarTrabado, Math.min(5000, TRABADO_MS / 4));
+    return;
+  }
+  pendienteDesde = 0;
+  empujones = 0;
+  trabado = false;
+  if (relojTrabado) clearInterval(relojTrabado);
+  relojTrabado = null;
+}
+function revisarTrabado() {
+  if (!(pendientes > 0 || deAntes)) return vigilarPendientes();
+  if (sinConexion()) {
+    // Sin conexión no es "trabado": el reloj arranca cuando vuelve.
+    pendienteDesde = Date.now();
+    if (trabado) {
+      trabado = false;
+      avisarPendientes();
+    }
+    return;
+  }
+  const hace = Date.now() - pendienteDesde;
+  if (hace > TRABADO_MS / 2 && empujones < 2) {
+    empujones++;
+    reconectar();
+  }
+  if (hace > TRABADO_MS && !trabado) {
+    trabado = true;
+    avisarPendientes();
+  }
+}
+// Al volver a la app con cambios sin enviar, se reinicia la conexión ya.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && (pendientes > 0 || deAntes) && !sinConexion()) reconectar();
+});
 
 function escribir(promesa, valor) {
   if (!guardaEnTelefono) return promesa.then(() => valor);

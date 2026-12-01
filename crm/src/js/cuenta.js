@@ -214,9 +214,20 @@
     /** Lo que Firestore necesita para mandar el pase (lo registran js/fb.js y js/fb-compat.js). */
     proveedor: {
       getToken: function (forzar) {
-        return pase(!!forzar).then(function (t) {
-          return t ? { accessToken: t } : null;
-        });
+        return pase(!!forzar).then(
+          function (t) {
+            return t ? { accessToken: t } : null;
+          },
+          function (e) {
+            // Sin señal se deja fallar: Firestore reintenta solo. Cualquier otra falla al renovar
+            // el pase no tiene que dejar los cambios trabados para siempre: se sigue sin pase
+            // (con la base abierta funciona igual; con reglas, la base responde "sin permiso"
+            // y el sistema pide ingresar de nuevo).
+            if (e && e.code === "red") throw e;
+            console.warn("No se pudo renovar el pase de la cuenta:", e && e.message);
+            return null;
+          }
+        );
       },
       getUid: function () {
         return sesion ? sesion.uid : null;

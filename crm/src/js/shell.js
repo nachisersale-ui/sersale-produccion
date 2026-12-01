@@ -382,7 +382,7 @@
   // ── Sin conexión y cambios sin enviar ────────────────────────────────────
 
   var cartel = null;
-  var estadoRed = { sin: navigator.onLine === false, pendientes: 0, deAntes: false, atrasado: false };
+  var estadoRed = { sin: navigator.onLine === false, pendientes: 0, deAntes: false, atrasado: false, trabado: false };
   function textoCartel() {
     var n = estadoRed.pendientes;
     var cambios = n === 1 ? "1 cambio guardado en el teléfono" : n + " cambios guardados en el teléfono";
@@ -391,6 +391,10 @@
       if (estadoRed.deAntes) return "Sin conexión · hay cambios guardados en el teléfono sin enviar";
       // Las páginas con copia local (js/fb.js) siguen mostrando lo guardado; las demás necesitan señal.
       return window.__sersaleDatos ? "Sin conexión · se muestran los datos guardados" : "Sin conexión · esta pantalla necesita señal";
+    }
+    // Hay conexión pero los cambios no salen (js/fb.js ya reinició la conexión): se ofrece reintentar.
+    if (estadoRed.trabado && (n > 0 || estadoRed.deAntes)) {
+      return (n > 1 ? n + " cambios no se pudieron enviar" : n === 1 ? "1 cambio no se pudo enviar" : "Hay cambios que no se pudieron enviar") + " · siguen guardados en el teléfono · tocá acá para reintentar";
     }
     // Hay conexión pero el servidor no contesta: js/fb.js respondió con la copia guardada.
     if (estadoRed.atrasado) {
@@ -406,12 +410,19 @@
       var texto = textoCartel();
       if (texto && !cartel) {
         cartel = el("div", { class: "ss-sin-conexion", role: "status" });
+        // Trabado: tocar el cartel recarga la página. Los cambios quedan guardados en el
+        // teléfono y se envían al volver a abrir.
+        cartel.addEventListener("click", function () {
+          if (estadoRed.trabado && !estadoRed.sin) location.reload();
+        });
         document.body.appendChild(cartel);
       }
       if (cartel) {
         if (texto) {
           cartel.textContent = texto;
-          cartel.classList.toggle("ss-enviando", !estadoRed.sin && !estadoRed.atrasado);
+          var trabado = estadoRed.trabado && !estadoRed.sin && (estadoRed.pendientes > 0 || estadoRed.deAntes);
+          cartel.classList.toggle("ss-enviando", !estadoRed.sin && !estadoRed.atrasado && !trabado);
+          cartel.classList.toggle("ss-trabado", trabado);
         } else {
           cartel.parentNode.removeChild(cartel);
           cartel = null;
@@ -433,6 +444,7 @@
     var antes = estadoRed.pendientes + (estadoRed.deAntes ? 1 : 0);
     estadoRed.pendientes = e.detail.cantidad;
     estadoRed.deAntes = !!e.detail.deAntes;
+    estadoRed.trabado = !!e.detail.trabado;
     pintarCartel();
     if (antes > 0 && estadoRed.pendientes === 0 && !estadoRed.deAntes) toast("Cambios enviados", { tipo: "ok", ms: 2200 });
   });

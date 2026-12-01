@@ -17,6 +17,8 @@
     //   fechaRetiro   "AAAA-MM-DD"  día en que retira ("" = a confirmar)
     //   sucursal      "patricios" | "caballito"  por cuál retira (opcional: las reservas viejas no lo
     //                               tienen y se deduce de la observación; ver rsvSucursal)
+    //   canal         "presencial" | "whatsapp" | null   cómo vino a reservar (opcional)
+    //   kgReal, remitoNro  los pone la entrega con remito (07-reservas-entrega.jsx)
     //   obs           texto
     //   estado        "pendiente" | "entregada"
     //   creadoEn / actualizadoEn (ISO), creadoPor (usuario)
@@ -35,6 +37,9 @@
       return /senillosa|caballito/i.test(String((r && r.obs) || "")) ? "caballito" : "patricios";
     }
     const rsvSucursalNombre = r => RSV_SUCURSALES.find(x => x.id === rsvSucursal(r)).nombre;
+    // Cómo vino el cliente a reservar (campo opcional `canal`).
+    const RSV_CANALES = [{ id: "presencial", nombre: "En el local" }, { id: "whatsapp", nombre: "Por WhatsApp" }];
+    const rsvCanal = r => RSV_CANALES.find(c => c.id === (r && r.canal)) || null;
     const RSV_BAJADAS = "sersale_rsv_bajadas"; // marca en el teléfono: las reservas ya se bajaron del servidor alguna vez
 
     /** Cuántas unidades reserva ("2 lechones" → 2). Las reservas sin el dato son de una. */
@@ -237,7 +242,7 @@
     const RSV_ETIQUETA = { display:"block", fontWeight:600, fontSize:13, color:"#3A424A", margin:"14px 0 6px" };
 
     // ── Formulario (alta y edición) ──
-    function ReservaForm({ reserva, anteriores, onCerrar, onGuardada }) {
+    function ReservaForm({ reserva, anteriores, onCerrar, onGuardada, onComprobante }) {
       const nueva = !reserva || !reserva.id;
       const catalogo = getProductos() || {};
       // Lo que ya está guardado puede venir cargado a mano en la base con otro tipo de dato
@@ -261,6 +266,7 @@
       const [fechaRetiro, setFechaRetiro] = useState(dia(previa.fechaRetiro));
       const [obs, setObs] = useState(txt(previa.obs));
       const [sucursal, setSucursal] = useState(rsvSucursal(previa));
+      const [canal, setCanal] = useState(rsvCanal(previa) ? previa.canal : "");
       const [precioSugerido, setPrecioSugerido] = useState(false);
       const [cargados, setCargados] = useState([]);
       // El formulario arranca arriba aunque la lista estuviera bajada. Con setTimeout corre después de que
@@ -286,7 +292,7 @@
       // ── Salir con algo a medio cargar: se pregunta antes de perderlo ──
       // "Lo escrito" se compara contra cómo estaba el formulario al abrirlo (o al quedar
       // listo para el ítem siguiente con "Guardar y cargar otro").
-      const firma = JSON.stringify([fechaReserva, cliente, contacto, itemSel, itemLibre, cantidad, kg, kgHasta, precioKg, sena, fechaRetiro, obs, sucursal]);
+      const firma = JSON.stringify([fechaReserva, cliente, contacto, itemSel, itemLibre, cantidad, kg, kgHasta, precioKg, sena, fechaRetiro, obs, sucursal, canal]);
       const firmaBase = React.useRef(null);
       if (firmaBase.current === null) firmaBase.current = firma;
       const hayCambios = firma !== firmaBase.current;
@@ -340,6 +346,7 @@
           sena: SersaleBase.redondear(borrador.sena, 2),
           fechaRetiro: fechaRetiro || "",
           sucursal,
+          canal: canal || null,
           obs: obs.trim(),
         };
       }
@@ -363,7 +370,10 @@
             if (reserva.sucursal == null && cambios.sucursal === rsvSucursal(reserva)) delete cambios.sucursal;
             if (Object.keys(cambios).length > 0) await updateDoc(doc(db, "reservas", reserva.id), { ...cambios, actualizadoEn: ahora });
           }
-          SersaleUI.toast(nueva ? "Reserva guardada: " + d.cliente + " · " + d.item : "Reserva actualizada", { tipo: "ok" });
+          // Al terminar de cargar una reserva nueva, el aviso ofrece mandarle el comprobante al cliente.
+          const ofrecer = nueva && otroItem !== true && onComprobante;
+          SersaleUI.toast(nueva ? "Reserva guardada: " + d.cliente + " · " + d.item : "Reserva actualizada",
+            ofrecer ? { tipo: "ok", ms: 12000, accion: { texto: "Enviar comprobante", alTocar: () => onComprobante({ ...d, estado: "pendiente" }) } } : { tipo: "ok" });
           if (otroItem === true) {
             // Mismo cliente, otro ítem: queda el nombre, el contacto y las fechas.
             setItemSel(""); setItemLibre(""); setCantidad(""); setKg(""); setKgHasta(""); setPrecioKg(""); setSena(""); setObs(""); setPrecioSugerido(false);
@@ -393,6 +403,16 @@
           <div style={{padding:"6px 20px 24px"}}>
             <label style={RSV_ETIQUETA} htmlFor="rsv-fecha">Fecha del pedido</label>
             <input id="rsv-fecha" type="date" style={RSV_CAMPO} value={fechaReserva} onChange={e=>setFechaReserva(e.target.value)} />
+
+            <label style={RSV_ETIQUETA} id="rsv-canal-et">Cómo reservó <span style={{textTransform:"none",letterSpacing:0,fontWeight:400}}>(opcional)</span></label>
+            <div role="group" aria-labelledby="rsv-canal-et" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+              {RSV_CANALES.map(c => (
+                <button key={c.id} type="button" data-canal={c.id} onClick={()=>setCanal(canal === c.id ? "" : c.id)} aria-pressed={canal === c.id}
+                  style={{minHeight:46,padding:"6px 10px",borderRadius:12,border:"1.5px solid " + (canal === c.id ? "#2A333B" : "#D8DCE0"),background:canal === c.id ? "#2A333B" : "#fff",color:canal === c.id ? "#fff" : "#3A424A",fontWeight:600,fontSize:14,cursor:"pointer"}}>
+                  {c.nombre}
+                </button>
+              ))}
+            </div>
 
             <label style={RSV_ETIQUETA} htmlFor="rsv-cliente">Nombre del cliente</label>
             {/* Texto libre: quienes reservan son particulares, no los clientes cargados en el CRM. */}
@@ -523,7 +543,7 @@
 
     // ── Tarjeta de una reserva ──
     // `alTocar`: en las vistas agrupadas, tocar el encabezado de la tarjeta abierta la vuelve a cerrar.
-    function ReservaTarjeta({ r, orden, plegable, onEditar, onEstado, onEliminar, ocupado, alTocar }) {
+    function ReservaTarjeta({ r, orden, plegable, onEditar, onEstado, onEliminar, onComprobante, onRemito, ocupado, alTocar }) {
       const [abierta, setAbierta] = useState(false);
       const ver = !plegable || abierta;
       const total = rsvTotal(r), resta = rsvResta(r);
@@ -573,7 +593,8 @@
               <div>Seña: <strong style={{...dato,color:sena > 0 ? "#2F6B4F" : "#3A424A"}}>{SersaleBase.fmtMonto(sena)}</strong></div>
               <div>Total: <strong style={{...dato,color:"#3A424A"}}>{total != null ? rsvMontoRango(total, rsvTotalMax(r)) : "—"}</strong></div>
               <div>Precio: {r.precioKg ? <strong style={{...dato,color:"#3A424A"}}>{SersaleBase.fmtMonto(r.precioKg)}/kg</strong> : <strong style={{color:"#3A424A"}}>a convenir</strong>}</div>
-              <div>Reservó: <strong style={{...dato,color:"#3A424A"}}>{SersaleBase.fmtFecha(r.fechaReserva) || "—"}</strong></div>
+              {entregada && Number(r.kgReal) > 0 && <div data-entregado={r.id} style={{gridColumn:"1 / -1"}}>Entregado: <strong style={{...dato,color:"#2F6B4F"}}>{rsvKg(r.kgReal)}</strong>{rseImporte(r) != null && <> · <strong style={{...dato,color:"#2F6B4F"}}>{SersaleBase.fmtMonto(rseImporte(r))}</strong></>}{r.remitoNro ? " · remito " + r.remitoNro : ""}</div>}
+              <div>Reservó: <strong style={{...dato,color:"#3A424A"}}>{SersaleBase.fmtFecha(r.fechaReserva) || "—"}</strong>{rsvCanal(r) && <span data-canal={r.canal}> · {rsvCanal(r).nombre.toLowerCase()}</span>}</div>
             </div>
           )}
 
@@ -591,6 +612,8 @@
                 : <button disabled={ocupado} onClick={()=>onEstado(r, "entregada")} style={{...accion,flex:"1 0 auto",whiteSpace:"nowrap",border:"none",background:"#2F6B4F",color:"#fff"}}>✓ Entregada</button>}
               {wa && <a href={SersaleBase.waLink("", wa)} target="_blank" rel="noopener" aria-label={"WhatsApp a " + r.cliente} style={{...accion,display:"inline-flex",alignItems:"center",justifyContent:"center",textDecoration:"none",border:"1.5px solid #2F6B4F",background:"#fff",color:"#2F6B4F"}}>WhatsApp</a>}
               {tel && <a href={"tel:" + tel} aria-label={"Llamar a " + r.cliente} style={{...accion,display:"inline-flex",alignItems:"center",justifyContent:"center",textDecoration:"none",border:"1.5px solid #26536E",background:"#fff",color:"#26536E"}}>Llamar</a>}
+              {onRemito && <button disabled={ocupado} onClick={()=>onRemito(r)} aria-label={(entregada && r.remitoNro ? "Enviar el remito de " : "Entregar con remito a ") + r.cliente} style={{...accion,border:"1.5px solid #2F6B4F",background:"#fff",color:"#2F6B4F"}}>Remito</button>}
+              {onComprobante && <button onClick={()=>onComprobante(r)} aria-label={"Enviar el comprobante de " + r.cliente} style={{...accion,border:"1.5px solid #A4232A",background:"#fff",color:"#A4232A"}}>Comprobante</button>}
               <button disabled={ocupado} onClick={()=>onEditar(r)} style={{...accion,border:"1.5px solid #2A333B",background:"#fff",color:"#2A333B"}}>Editar</button>
               <button disabled={ocupado} onClick={()=>onEliminar(r)} aria-label={"Eliminar la reserva de " + r.cliente} style={{...accion,border:"1.5px solid #C33039",background:"#fff",color:"#C33039"}}>🗑</button>
             </div>
@@ -796,7 +819,7 @@
     // y botones que en la lista.
     // (React.memo: al abrir una fila, escribir en el buscador o plegar un bloque, las demás
     // filas no se vuelven a dibujar.)
-    const ReservaFila = React.memo(function ReservaFila({ r, vista, abierta, onAbrir, lugar, hoy, ocupado, onEditar, onEstado, onEliminar }) {
+    const ReservaFila = React.memo(function ReservaFila({ r, vista, abierta, onAbrir, lugar, hoy, ocupado, onEditar, onEstado, onEliminar, onComprobante, onRemito }) {
       const entregada = r.estado === "entregada";
       const atrasada = !entregada && !!r.fechaRetiro && String(r.fechaRetiro) < hoy;
       const restaTexto = rsvRestaTexto(r), resta = rsvResta(r);
@@ -809,7 +832,7 @@
         return (
           <div data-reserva-fila={r.id} style={{margin:"6px 0 2px"}}>
             <button type="button" onClick={()=>onAbrir(null)} aria-label={"Cerrar el detalle de " + r.cliente} style={{display:"block",width:"100%",minHeight:36,border:"none",background:"transparent",color:"#5C666F",fontSize:12,fontWeight:600,cursor:"pointer",textAlign:"right",padding:"0 4px"}}>Cerrar ▴</button>
-            <ReservaTarjeta r={r} orden={entregada ? "✓" : "#" + (lugar || "")} plegable={false} ocupado={ocupado} onEditar={onEditar} onEstado={onEstado} onEliminar={onEliminar} alTocar={()=>onAbrir(null)} />
+            <ReservaTarjeta r={r} orden={entregada ? "✓" : "#" + (lugar || "")} plegable={false} ocupado={ocupado} onEditar={onEditar} onEstado={onEstado} onEliminar={onEliminar} onComprobante={onComprobante} onRemito={onRemito} alTocar={()=>onAbrir(null)} />
           </div>
         );
       }
@@ -850,6 +873,7 @@
       const [filtro, setFiltro] = useState("pendientes"); // pendientes | sinsena | atrasadas | entregadas | todas
       const [plegados, setPlegados] = useState({}); // grupos cerrados a mano
       const [filaAbierta, setFilaAbierta] = useState(null);
+      const [entrega, setEntrega] = useState(null); // reserva que se está entregando con remito
       function elegirModo(m) { setModo(m); setFilaAbierta(null); try { sessionStorage.setItem("sersale_rsv_modo", m); } catch (e) {} }
 
       // La lista se mantiene al día sola (también con lo que carga otro teléfono).
@@ -934,13 +958,20 @@
         [deSuc, modo, filtro, buscar, hoyDia]
       );
       const acciones = React.useRef({});
-      acciones.current = { editar: x => setForm(x), estado: cambiarEstado, eliminar };
+      acciones.current = { editar: x => setForm(x), estado: cambiarEstado, eliminar, comprobante: r => rscEnviar(reservas || [], r),
+        // Entregada y con remito: se vuelve a mandar. Si no, se abre la entrega para cargar el peso real.
+        remito: r => (r.estado === "entregada" && r.remitoNro ? rseReemitir(reservas || [], r) : setEntrega(r)) };
       const alEditar = React.useCallback(x => acciones.current.editar(x), []);
       const alCambiarEstado = React.useCallback((r, estado) => acciones.current.estado(r, estado), []);
       const alEliminar = React.useCallback(r => acciones.current.eliminar(r), []);
+      const alComprobante = React.useCallback(r => acciones.current.comprobante(r), []);
+      const alRemito = React.useCallback(r => acciones.current.remito(r), []);
 
+      if (entrega) {
+        return <ReservaEntrega key={entrega.id} reserva={entrega} todas={reservas || []} onCerrar={()=>setEntrega(null)} />;
+      }
       if (form) {
-        return <ReservaForm key={form.id || "nueva"} reserva={form} anteriores={reservas || []} onCerrar={()=>setForm(null)} onGuardada={cerrar => { if (cerrar) setForm(null); }} />;
+        return <ReservaForm key={form.id || "nueva"} reserva={form} anteriores={reservas || []} onCerrar={()=>setForm(null)} onGuardada={cerrar => { if (cerrar) setForm(null); }} onComprobante={alComprobante} />;
       }
 
       const todas = deSuc;
@@ -1112,7 +1143,7 @@
                                   )}
                                   {g.filas.map(r => (
                                     <ReservaFila key={r.id} r={r} vista={modo} abierta={filaAbierta === r.id} onAbrir={setFilaAbierta} lugar={lugar[r.id]} hoy={hoyDia}
-                                      ocupado={cambiando || eliminando} onEditar={alEditar} onEstado={alCambiarEstado} onEliminar={alEliminar} />
+                                      ocupado={cambiando || eliminando} onEditar={alEditar} onEstado={alCambiarEstado} onEliminar={alEliminar} onComprobante={alComprobante} onRemito={alRemito} />
                                   ))}
                                 </div>
                               )}
@@ -1186,7 +1217,7 @@
                       )}
                       <ReservaTarjeta r={r} orden={r.estado === "entregada" ? "✓" : "#" + (lugar[r.id] || "")}
                         plegable={plegable} ocupado={cambiando || eliminando}
-                        onEditar={x=>setForm(x)} onEstado={cambiarEstado} onEliminar={eliminar} />
+                        onEditar={x=>setForm(x)} onEstado={cambiarEstado} onEliminar={eliminar} onComprobante={alComprobante} onRemito={alRemito} />
                     </React.Fragment>
                   );
                 })}
