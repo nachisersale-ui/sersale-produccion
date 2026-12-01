@@ -70,6 +70,10 @@ test("función: a un Director con sesión le pasa los leads de la planilla, leí
   assert.ok(hoja.url.includes("/spreadsheets/planilla-1/values/"));
   assert.equal(hoja.opts.headers.Authorization, "Bearer pase-google");
   assert.equal(hoja.opts.method || "GET", "GET", "nunca escribe en la planilla");
+  // La clave también se puede cargar en base64.
+  const b = mundo();
+  b.env = { ...b.env, GOOGLE_CUENTA_DE_SERVICIO: Buffer.from(b.env.GOOGLE_CUENTA_DE_SERVICIO).toString("base64") };
+  assert.equal((await pedir(b, pase("uid-nacho"))).status, 200);
 });
 
 test("función: sin sesión, con un pase trucho o sin ser Director no entrega nada y ni siquiera lee la planilla", async () => {

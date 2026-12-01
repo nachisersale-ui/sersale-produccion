@@ -8,6 +8,7 @@
 // Variables de entorno (se cargan en Netlify, NUNCA en el repositorio):
 //   LEADS_PLANILLA_ID          id de la planilla (lo que va entre /d/ y /edit)
 //   GOOGLE_CUENTA_DE_SERVICIO  el archivo JSON de la clave de la cuenta de servicio, entero
+//                              (tal cual o en base64)
 //
 // Sin dependencias: usa fetch y crypto de Node.
 import crypto from "node:crypto";
@@ -145,8 +146,10 @@ export async function manejar(req, m) {
 
   const id = m.env.LEADS_PLANILLA_ID;
   let cuenta = null;
+  // El JSON de la clave, tal cual o en base64 (así se carga por consola sin líos de comillas).
+  const cruda = String(m.env.GOOGLE_CUENTA_DE_SERVICIO || "").trim();
   try {
-    cuenta = JSON.parse(m.env.GOOGLE_CUENTA_DE_SERVICIO || "null");
+    cuenta = JSON.parse(cruda.startsWith("{") ? cruda : Buffer.from(cruda, "base64").toString("utf8"));
   } catch (e) {}
   if (!id || !cuenta || !cuenta.client_email || !cuenta.private_key) return responder(503, { error: "configurar" });
 
