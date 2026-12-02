@@ -105,12 +105,59 @@ test("catálogo: aumento a todos con redondeo y un precio puntual; el PDF sale c
   }
 });
 
+test("catálogo: bonificación en vez de aumento: baja los precios, sale en el PDF y queda en Emitidos", async () => {
+  const h = await abrir();
+  const p = h.page;
+  try {
+    // 10% de bonificación a todos, redondeado a $10: 12.470 → 11.223 → 11.220.
+    await p.locator("#cat-tipo").getByRole("button", { name: "Bonificación" }).click();
+    await p.locator("#cat-pct").fill("10");
+    await fila(p, 304).getByText("$11.220").waitFor();
+    assert.equal(await fila(p, 304).locator("input").getAttribute("placeholder"), "11.220");
+    await p.locator("#cat-resumen").getByText("Cambian 43 de 48 precios").waitFor();
+
+    // Volver a "Aumento" con el mismo número lo sube: 13.717 → 13.720.
+    await p.locator("#cat-tipo").getByRole("button", { name: "Aumento" }).click();
+    await fila(p, 304).getByText("$13.720").waitFor();
+    await p.locator("#cat-tipo").getByRole("button", { name: "Bonificación" }).click();
+    await fila(p, 304).getByText("$11.220").waitFor();
+
+    // Solo a algunos: el botón y el selector hablan de bonificación.
+    await p.locator("#cat-alcance").getByRole("button", { name: "Algunos" }).click();
+    await p.locator("#sel.on").waitFor();
+    assert.equal(await p.locator("#sel-t").innerText(), "¿A qué productos va la bonificación?");
+    await p.locator(".sel-f", { hasText: "Jamones cocidos" }).getByRole("button").click();
+    await p.getByRole("button", { name: "Listo · 3 elegidos" }).click();
+    await p.getByRole("button", { name: "Bonificación a 3 productos · cambiar" }).waitFor();
+    await p.locator("#cat-resumen").getByText("Cambian 3 de 48 precios").waitFor();
+    assert.equal(await fila(p, 401).locator("b").count(), 0, "a la paleta no le toca la bonificación");
+    await p.locator("#cat-alcance").getByRole("button", { name: "Todos los productos" }).click();
+    await p.locator("#cat-resumen").getByText("Cambian 43 de 48 precios").waitFor();
+
+    const u = await generar(p);
+    const t = textosDe(u);
+    assert.ok(t.includes("$ 11.220"), "el Sublime sale bonificado");
+    assert.ok(!t.includes("$ 12.470"), "no queda el precio sin bonificar");
+
+    const db = await esperar(h, (d) => catalogosDe(d).length === 1);
+    const g = catalogosDe(db)[0];
+    assert.deepEqual(g.aumento, { pct: -10, alcance: "todos", arts: [] });
+    assert.equal(g.precios[304], 11220);
+    assert.equal(g.precios[709], null);
+
+    await p.getByRole("tab", { name: "Emitidos" }).click();
+    await p.locator(".emi").getByText("Bonificación 10% a todos · todos los productos").waitFor();
+  } finally {
+    await h.close();
+  }
+});
+
 test("catálogo: aumento solo a una línea, emitir solo algunos productos y la versión sin precios", async () => {
   const h = await abrir();
   const p = h.page;
   try {
     // Aumento a algunos: se abre el selector; se elige toda la línea de jamones cocidos.
-    await p.getByRole("button", { name: "Algunos" }).first().click();
+    await p.locator("#cat-alcance").getByRole("button", { name: "Algunos" }).click();
     await p.locator("#sel.on").waitFor();
     await p.locator(".sel-f", { hasText: "Jamones cocidos" }).getByRole("button").click();
     await p.getByRole("button", { name: "Listo · 3 elegidos" }).click();

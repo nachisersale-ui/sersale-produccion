@@ -113,8 +113,12 @@ input:focus,select:focus{outline:none;border-color:#A4232A}
 
 <div class="con" id="vista-nuevo">
   <div class="card">
-    <div class="ct">1 · Aumento</div>
-    <p class="ayuda">Dejalo vacío para emitir con los precios de hoy. El aumento se calcula sobre el precio base de cada producto.</p>
+    <div class="ct">1 · Aumento o bonificación</div>
+    <p class="ayuda">Dejalo vacío para emitir con los precios de hoy. El porcentaje se calcula sobre el precio base de cada producto: el aumento lo sube y la bonificación lo baja.</p>
+    <div class="seg" id="cat-tipo" style="margin-bottom:12px">
+      <button type="button" data-v="aumento" class="on" onclick="catTipo('aumento')">Aumento</button>
+      <button type="button" data-v="bonif" onclick="catTipo('bonif')">Bonificación</button>
+    </div>
     <div class="fila2">
       <div><label class="et" for="cat-pct" style="margin-top:0">Porcentaje</label><div class="pct"><input type="text" id="cat-pct" inputmode="decimal" autocomplete="off" placeholder="0" oninput="catCambio()"><span>%</span></div></div>
       <div><label class="et" for="cat-redondeo" style="margin-top:0">Redondear a</label>
@@ -130,7 +134,7 @@ input:focus,select:focus{outline:none;border-color:#A4232A}
 
   <div class="card">
     <div class="ct">2 · Precio puntual</div>
-    <p class="ayuda">Si querés un valor exacto, escribilo al lado del producto. Lo escrito a mano le gana al aumento. Borralo para volver al precio calculado.</p>
+    <p class="ayuda">Si querés un valor exacto, escribilo al lado del producto. Lo escrito a mano le gana al porcentaje. Borralo para volver al precio calculado.</p>
     <input type="search" id="cat-buscar" placeholder="Buscar producto o artículo" autocomplete="off" oninput="catPintarPrecios()">
     <div id="cat-precios"></div>
     <div class="resumen" id="cat-resumen"></div>
@@ -192,12 +196,12 @@ input:focus,select:focus{outline:none;border-color:#A4232A}
 //
 //  Precio base de un producto = el del catálogo cargado en el sistema, salvo que
 //  en config/catalogo_precios haya uno más nuevo (botón «Dejar como precios base»).
-//  Precio de la versión = puntual si se escribió; si no, base + aumento
-//  (redondeado) cuando el aumento le toca; si no, el base.
+//  Precio de la versión = puntual si se escribió; si no, base + aumento o
+//  − bonificación (redondeado) cuando le toca; si no, el base.
 //
 //  Colección "catalogos" (un documento por catálogo emitido):
 //    fecha (AAAA-MM-DD), vigencia, sinPrecios, presentacion, arts [art…] | null,
-//    aumento {pct, alcance: "todos"|"algunos", arts [art…]}, redondeo,
+//    aumento {pct (negativo = bonificación), alcance: "todos"|"algunos", arts [art…]}, redondeo,
 //    manuales {art: precio}, precios {art: precio|null}, paginas, creadoEn, creadoPor
 // ══════════════════════════════════════════════════════════════════════════
 const C=window.SersaleCatalogoCompleto;
@@ -208,7 +212,7 @@ const PRODUCTOS=[]; // {art,nombre,familia,peso,precio}
   C.paginas.forEach(pg=>pg.forEach(f=>f.productos.forEach(p=>{ if(!vistos[p.art]){ vistos[p.art]=1; PRODUCTOS.push({art:p.art,nombre:p.nombre,familia:f.nombre,peso:p.peso,precio:p.precio}); } })));
 })();
 const MESES=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
-const est={alcance:'todos',artsAumento:new Set(),manuales:{},conPrecios:true,presentacion:true,cuales:'todos',artsSalen:new Set(),
+const est={tipo:'aumento',alcance:'todos',artsAumento:new Set(),manuales:{},conPrecios:true,presentacion:true,cuales:'todos',artsSalen:new Set(),
   baseGuardada:null, // {precios, vigencia} de config/catalogo_precios
   resultado:null};
 
@@ -216,7 +220,9 @@ const catNumero=t=>{ const s=String(t==null?'':t).replace(/[^\d]/g,''); return s
 function catPct(){
   const t=document.getElementById('cat-pct').value.trim().replace(',','.');
   const n=Number(t);
-  return t&&isFinite(n)?n:0;
+  if(!t||!isFinite(n)) return 0;
+  // Bonificación: el porcentaje baja el precio (se guarda en negativo).
+  return est.tipo==='bonif'?-Math.abs(n):n;
 }
 function catBase(art){
   const g=est.baseGuardada&&est.baseGuardada.precios;
@@ -240,6 +246,10 @@ const catMonto=n=>n==null?'Consultar':SersaleBase.fmtMonto(n);
 function catSeg(id,valor){
   document.querySelectorAll('#'+id+' button').forEach(b=>b.classList.toggle('on',b.dataset.v===valor));
 }
+function catTipo(v){
+  est.tipo=v; catSeg('cat-tipo',v);
+  catCambio();
+}
 function catAlcance(v){
   est.alcance=v; catSeg('cat-alcance',v);
   if(v==='algunos'&&!est.artsAumento.size) selAbrir('aumento');
@@ -257,7 +267,7 @@ function catOpcion(k,v){
 function catCambio(){
   const ba=document.getElementById('cat-elegir-aumento'), bs=document.getElementById('cat-elegir-salen');
   ba.style.display=est.alcance==='algunos'?'block':'none';
-  ba.textContent=est.artsAumento.size?'Aumento a '+est.artsAumento.size+(est.artsAumento.size===1?' producto':' productos')+' · cambiar':'Elegir productos';
+  ba.textContent=est.artsAumento.size?(est.tipo==='bonif'?'Bonificación a ':'Aumento a ')+est.artsAumento.size+(est.artsAumento.size===1?' producto':' productos')+' · cambiar':'Elegir productos';
   bs.style.display=est.cuales==='algunos'?'block':'none';
   bs.textContent=est.artsSalen.size?'Salen '+est.artsSalen.size+(est.artsSalen.size===1?' producto':' productos')+' · cambiar':'Elegir productos';
   catOcultarListo();
@@ -297,7 +307,7 @@ function catManual(art,texto){
   catPintarPrecios();
 }
 async function catLimpiar(){
-  const ok=await SersaleUI.confirmar({titulo:'¿Volver a los precios base?',cuerpo:'Se borran el aumento y los precios puntuales que cargaste en esta pantalla.',aceptar:'Sí, volver',cancelar:'No'});
+  const ok=await SersaleUI.confirmar({titulo:'¿Volver a los precios base?',cuerpo:'Se borran el porcentaje y los precios puntuales que cargaste en esta pantalla.',aceptar:'Sí, volver',cancelar:'No'});
   if(!ok) return;
   est.manuales={}; document.getElementById('cat-pct').value='';
   catCambio();
@@ -308,7 +318,7 @@ let selCual=null, selSoltar=null;
 const selConjunto=()=>selCual==='aumento'?est.artsAumento:est.artsSalen;
 function selAbrir(cual){
   selCual=cual;
-  document.getElementById('sel-t').textContent=cual==='aumento'?'¿A qué productos va el aumento?':'¿Qué productos salen en el catálogo?';
+  document.getElementById('sel-t').textContent=cual==='aumento'?(est.tipo==='bonif'?'¿A qué productos va la bonificación?':'¿A qué productos va el aumento?'):'¿Qué productos salen en el catálogo?';
   document.getElementById('sel-buscar').value='';
   document.getElementById('sel').classList.add('on');
   selPintar();
@@ -475,7 +485,7 @@ async function catEscuchar(){
 function emiResumen(c){
   const partes=[];
   const a=c.aumento||{};
-  if(a.pct) partes.push((a.pct>0?'Aumento ':'Baja ')+SersaleBase.fmtNumero(Math.abs(a.pct),2)+'% '+(a.alcance==='algunos'?'a '+(a.arts||[]).length+' productos':'a todos'));
+  if(a.pct) partes.push((a.pct>0?'Aumento ':'Bonificación ')+SersaleBase.fmtNumero(Math.abs(a.pct),2)+'% '+(a.alcance==='algunos'?'a '+(a.arts||[]).length+' productos':'a todos'));
   const m=Object.keys(c.manuales||{}).length;
   if(m) partes.push(m+(m===1?' precio puntual':' precios puntuales'));
   if(!a.pct&&!m) partes.push('Precios base');
