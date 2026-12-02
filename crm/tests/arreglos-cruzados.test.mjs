@@ -543,7 +543,8 @@ test("clientes: la marca «Cta Cte» aparece si el cliente tiene cuenta abierta,
     // Al editar la ficha, el tilde ya viene puesto.
     await h.page.locator(`button[aria-label="Editar ${TREBOL}"]`).click();
     await h.page.getByText("✏️ Editar cliente").waitFor();
-    assert.equal(await h.page.locator('input[type="checkbox"]').isChecked(), true);
+    assert.equal(await h.page.getByLabel("Tiene cuenta corriente").isChecked(), true);
+    assert.equal(await h.page.getByLabel(/Cliente minorista/).isChecked(), false);
     assert.equal((await h.doc("clientes/" + idTrebol)).cuentaCorriente, false, "mirar la lista no escribe nada");
     assert.deepEqual(erroresDePantalla(h.errores), []);
   } finally {

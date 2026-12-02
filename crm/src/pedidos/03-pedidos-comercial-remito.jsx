@@ -80,6 +80,9 @@
       const est = ESTADOS[pedido.estado] || ESTADOS.pendiente;
       const comercial = React.useContext(ComercialCtx);
       const abrirRemito = onRemito || (comercial && comercial.onRemito) || null;
+      pmnUsar();
+      const minorista = pmnEsMinorista(pedido);
+      const [moverVenta, moviendoVenta] = SersaleBase.useAccion(() => comercial.onVenta(pedido, minorista ? "mayorista" : "minorista"));
       // Un cambio por vez: mientras se guarda, los botones quedan bloqueados.
       // Devuelve true si la hoja de kg se puede cerrar.
       const [cambiar, cambiando] = SersaleBase.useAccion(async (estado, items) => {
@@ -127,6 +130,7 @@
               {pedido.tipo==="envio"  && <span style={{color:"#26536E",fontWeight:600}}>🚚 Envío</span>}
               {pedido.tipo==="retiro" && <span style={{color:"#2F6B4F",fontWeight:600}}>🏪 Retiro</span>}
               {pedido.cuentaCorriente && <span style={{color:"#6B4E8E",fontWeight:600}}>💳 Cta Cte</span>}
+              {minorista && <span data-minorista style={{color:"#8A5A00",fontWeight:600}}>🛍️ Minorista</span>}
             </div>
             <div style={{fontSize:12,color:"#79828B",marginTop:4}}>
               {pedido.items.length} producto{pedido.items.length!==1?"s":""} · {fmtH(pedido.fechaPedidoISO)}
@@ -154,6 +158,14 @@
                   {pedido.estado==="listo" && <button onClick={()=>{ const vals={}; pedido.items.forEach((it,i)=>{ if(it.kgReal!=null) vals[i]=it.kgReal; }); setEditKgValues(vals); setEditKgModal(true); }} style={{padding:"10px 12px",borderRadius:12,border:"1.5px solid #2F6B4F",background:"transparent",color:"#2F6B4F",fontWeight:700,fontSize:12,cursor:"pointer"}}>⚖️ kg</button>}
                   {onEditar && !modoOperario && <button onClick={()=>onEditar(pedido)} style={{padding:"10px 14px",borderRadius:12,border:"1.5px solid #2A333B",background:"transparent",color:"#2A333B",fontWeight:700,fontSize:12,cursor:"pointer"}}>✏️</button>}
                   {!modoOperario && <button disabled={cambiando} onClick={cancelar} aria-label="Cancelar pedido" style={{padding:"10px 14px",borderRadius:12,border:"1.5px solid #C33039",background:"transparent",color:"#C33039",fontWeight:700,fontSize:12,cursor:"pointer"}}>❌</button>}
+                </div>
+              )}
+              {/* Pasar el pedido al otro apartado: solo desde Comercial, en cualquier estado */}
+              {comercial && comercial.onVenta && !modoOperario && (
+                <div style={{marginTop:12}}>
+                  <button disabled={moviendoVenta} onClick={moverVenta} style={{padding:"10px 12px",minHeight:44,borderRadius:12,border:"1.5px solid #8A5A00",background:"transparent",color:"#8A5A00",fontWeight:700,fontSize:12,cursor:"pointer",opacity:moviendoVenta?0.6:1}}>
+                    {minorista ? "↩ Pasar a Mayoristas" : "🛍️ Pasar a Minoristas"}
+                  </button>
                 </div>
               )}
               {/* Pedido despachado sin remito (o con un remito a corregir): solo desde Comercial */}
@@ -239,6 +251,9 @@
       const [editandoPedido, setEditandoPedido] = useState(null);
       const [remitoPedido, setRemitoPedido] = useState(null);
       const lastSeen = getLastSeen();
+      // Qué apartado se mira: mayoristas, minoristas o los dos juntos. Queda elegido en el teléfono.
+      const [venta, setVenta] = useState(pmnFiltroGuardado);
+      pmnUsar();
 
       const [errorCarga, setErrorCarga] = useState(false);
 
@@ -274,6 +289,22 @@
         return r.ok;
       }
 
+      // Pasa un pedido de un apartado al otro. Queda guardado en el teléfono y sube solo si no hay señal.
+      async function cambiarVenta(pedido, nueva) {
+        try {
+          const { db, doc, updateDoc } = fb();
+          let fallo = null;
+          const fin = updateDoc(doc(db,"pedidos",pedido.id), { venta: nueva }).catch(e => { fallo = e; });
+          await Promise.race([fin, new Promise(r => setTimeout(r, 1500))]);
+          if (fallo) throw fallo;
+          SersaleUI.toast("El pedido de " + pedido.cliente + " pasó a " + (nueva==="minorista" ? "Minoristas" : "Mayoristas"), { tipo: "ok" });
+        } catch(e) {
+          console.error(e);
+          SersaleUI.toast("No se pudo cambiar el pedido de apartado. Probá de nuevo.", { tipo: "error" });
+        }
+        await cargar();
+      }
+
       useEffect(()=>{
         if(window.__fbReady) cargar(); else document.addEventListener("fbReady",cargar);
       },[]);
@@ -284,8 +315,12 @@
       if (editandoPedido) return <EditarPedido pedido={editandoPedido} onBack={()=>setEditandoPedido(null)} onSaved={()=>{ setEditandoPedido(null); cargar(); }} />;
       if (remitoPedido) return <RemitoPedido pedido={remitoPedido} onBack={()=>{ setRemitoPedido(null); cargar(); }} />;
 
-      const activos   = (pedidos||[]).filter(p=>!["despachado","cancelado"].includes(p.estado));
-      const historial = (pedidos||[]).filter(p=>["despachado","cancelado"].includes(p.estado));
+      const todosActivos = (pedidos||[]).filter(p=>!["despachado","cancelado"].includes(p.estado));
+      const cuentaVenta = { minorista: todosActivos.filter(pmnEsMinorista).length };
+      cuentaVenta.mayorista = todosActivos.length - cuentaVenta.minorista;
+      const deEstaVenta = p => venta==="todos" || pmnVentaDe(p)===venta;
+      const activos   = todosActivos.filter(deEstaVenta);
+      const historial = (pedidos||[]).filter(p=>["despachado","cancelado"].includes(p.estado)).filter(deEstaVenta);
 
       return (
         <div className="crm-page">
@@ -296,6 +331,7 @@
             <button onClick={()=>setMostrarProductos(true)} style={{background:"rgba(255,255,255,0.2)",color:"#fff",border:"1px solid rgba(255,255,255,0.4)",borderRadius:8,padding:"6px 10px",cursor:"pointer",fontSize:13,fontWeight:700}}>🥩</button>
             <button onClick={()=>setMostrarNuevo(true)} style={{background:"rgba(255,255,255,0.2)",color:"#fff",border:"1px solid rgba(255,255,255,0.4)",borderRadius:8,padding:"6px 12px",cursor:"pointer",fontSize:13,fontWeight:700}}>+ Nuevo</button>
           </div>
+          <PmnFiltro valor={venta} cuenta={cuentaVenta} onChange={v=>{ setVenta(v); pmnGuardarFiltro(v); }} />
           <div style={{display:"flex",borderBottom:"2px solid #D8DCE0",background:"#fff",overflowX:"auto",scrollBehavior:"smooth",WebkitOverflowScrolling:"touch"}}>
             {[["pedidos",`Activos (${activos.length})`],["historial",`Historial (${historial.length})`]].map(([k,l])=>(
               <button key={k} onClick={()=>setTab(k)} style={{flex:1,padding:"12px 0",border:"none",background:"none",fontWeight:700,fontSize:14,color:tab===k?"#A4232A":"#8A929A",borderBottom:tab===k?"3px solid #A4232A":"3px solid transparent",cursor:"pointer",fontWeight:tab===k?700:500}}>{l}</button>
@@ -309,7 +345,7 @@
               </div>
             )}
             {pedidos===null ? (errorCarga ? null : <p style={{textAlign:"center",color:"#79828B",marginTop:40}}>Cargando...</p>)
-            : <ComercialCtx.Provider value={{ onRemito: setRemitoPedido }}>
+            : <ComercialCtx.Provider value={{ onRemito: setRemitoPedido, onVenta: cambiarVenta }}>
                 {tab==="pedidos"
                   ? <ActivosFiltrados activos={activos} cambiarEstado={cambiarEstado} lastSeen={lastSeen} onEditar={setEditandoPedido} onRemito={setRemitoPedido} />
                   : <HistorialFiltrado historial={historial} cambiarEstado={cambiarEstado} />
@@ -327,6 +363,7 @@
       const [clienteCustom, setClienteCustom] = useState("");
       const [cuentaCorriente, setCuentaCorriente] = useState(!!pedido.cuentaCorriente);
       const [tipo, setTipo] = useState(pedido.tipo||"");
+      const [venta, setVenta] = useState(()=>pmnVentaDe(pedido));
       const [entrega, setEntrega] = useState(pedido.fechaEntrega||"");
       const [items, setItems] = useState(()=>pedido.items.map(it=>({...it})));
       const [obsGeneral, setObsGeneral] = useState(pedido.obs||"");
@@ -438,11 +475,15 @@
               usados.add(j);
               return frescos[j].kgReal===undefined ? it : { ...it, kgReal: frescos[j].kgReal };
             });
-            tx.update(ref, {
+            const cambios = {
               cliente: nombreCliente, cuentaCorriente, tipo,
               fechaEntrega: entrega, items: finales, obs: obsGeneral.trim(),
               editadoEn
-            });
+            };
+            // `venta` solo se toca si lo elegido no es lo que dice la ficha, o si el pedido ya lo tenía.
+            const ventaPropia = pmnVentaAGuardar(venta, clientesDB.find(c=>ccMismoCliente(c.nombre, nombreCliente)));
+            if (ventaPropia || snap.data().venta) cambios.venta = ventaPropia;
+            tx.update(ref, cambios);
             return true;
           });
           if (!existe) return aviso("Ese pedido ya no existe.");
@@ -508,6 +549,7 @@
                 </button>
               ))}
             </div>
+            <PmnVenta valor={venta} onChange={setVenta} />
             <label style={{display:"block",fontWeight:600,fontSize:13,color:"#3A424A",marginBottom:6}}>Fecha de entrega</label>
             <input type="date" style={{width:"100%",padding:"12px 14px",borderRadius:12,border:"1.5px solid #D8DCE0",fontSize:14,background:"#fff",outline:"none",marginBottom:16}}
               value={entrega} onChange={e=>setEntrega(e.target.value)} />

@@ -164,6 +164,23 @@ activo y lee la planilla con una cuenta de servicio de Google de solo lectura.
   la función desaparece del sitio.
 - Las columnas se buscan por el nombre del encabezado, no por posición.
 
+**Pedidos minoristas y bonificación en Catálogo** (02/12/2026, versión
+`4fd0de2c9c18` en el real y en el de prueba):
+
+- `crm/src/pedidos/02b-minoristas.jsx` (prefijo `pmn`). Campo opcional
+  `minorista` (true) en `clientes` y campo opcional `venta` ("minorista" |
+  "mayorista" | null) en `pedidos`, que le gana a la ficha. Sin ninguno de los
+  dos, el pedido es mayorista. `venta` se guarda solo cuando lo elegido es
+  distinto de lo que dice la ficha (`pmnVentaAGuardar`), así al clasificar un
+  cliente sus pedidos viejos y nuevos lo siguen sin tocar los pedidos.
+- Comercial: botones Mayoristas / Minoristas / Ambos arriba (queda recordado
+  en el teléfono, arranca en Mayoristas) y en cada tarjeta "Pasar a
+  Minoristas / Mayoristas". Nuevo pedido y Editar pedido preguntan la venta.
+  Depósito y Director ven todo junto, con la etiqueta "🛍️ Minorista".
+  Backup: columna "Venta" en Pedidos y "Minorista" en Clientes.
+- Catálogo: botón Aumento / Bonificación. La bonificación se guarda en
+  `aumento.pct` en negativo.
+
 Pendiente de que el dueño confirme desde su iPhone:
 
 - Que guardar una reserva funcione contra la base real (las reglas de Firestore

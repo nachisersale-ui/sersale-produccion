@@ -87,6 +87,7 @@
       const [telefono, setTelefono] = useState("");
       const [direccion, setDireccion] = useState("");
       const [cuentaCorriente, setCuentaCorriente] = useState(false);
+      const [minorista, setMinorista] = useState(false);
       const [editando, setEditando] = useState(null);
       const [clientePrecios, setClientePrecios] = useState(null);
       // Clientes que tienen cuenta corriente abierta (nombre normalizado). Las cuentas que se
@@ -140,6 +141,8 @@
             return;
           }
           const datos = { nombre:nom, telefono:telefono.trim(), direccion:direccion.trim(), cuentaCorriente };
+          // Campo opcional: solo se escribe si se tildó o si la ficha ya lo tenía.
+          if (minorista || (actual && actual.minorista !== undefined)) datos.minorista = minorista;
           const cambiaNombre = !!actual && actual.nombre !== nom;
           // Dos fichas con el mismo nombre parten el historial del cliente (y al borrar una se llevaba lo de la otra).
           if (!actual || cambiaNombre) {
@@ -235,12 +238,12 @@
       });
 
       function iniciarEdicion(c) {
-        setEditando(c.id); setNombre(c.nombre); setTelefono(c.telefono||""); setDireccion(c.direccion||""); setCuentaCorriente(tieneCuenta(c));
+        setEditando(c.id); setNombre(c.nombre); setTelefono(c.telefono||""); setDireccion(c.direccion||""); setCuentaCorriente(tieneCuenta(c)); setMinorista(c.minorista===true);
         window.scrollTo(0,0);
       }
 
       function cancelarEdicion() {
-        setEditando(null); setNombre(""); setTelefono(""); setDireccion(""); setCuentaCorriente(false);
+        setEditando(null); setNombre(""); setTelefono(""); setDireccion(""); setCuentaCorriente(false); setMinorista(false);
       }
 
       useEffect(()=>{ if(window.__fbReady) cargar(); else document.addEventListener("fbReady",cargar); },[]);
@@ -268,6 +271,10 @@
               <label style={{display:"flex",alignItems:"center",gap:8,marginBottom:12,cursor:"pointer"}}>
                 <input type="checkbox" checked={cuentaCorriente} onChange={e=>setCuentaCorriente(e.target.checked)} style={{width:18,height:18}} />
                 <span style={{fontSize:14,color:"#3A424A"}}>Tiene cuenta corriente</span>
+              </label>
+              <label style={{display:"flex",alignItems:"center",gap:8,marginBottom:12,cursor:"pointer"}}>
+                <input type="checkbox" checked={minorista} onChange={e=>setMinorista(e.target.checked)} style={{width:18,height:18}} />
+                <span style={{fontSize:14,color:"#3A424A"}}>Cliente minorista <span style={{color:"#79828B",fontSize:12}}>(sus pedidos van al apartado Minoristas)</span></span>
               </label>
               <div style={{display:"flex",gap:8}}>
                 <button onClick={guardar} disabled={guardando}
@@ -297,6 +304,7 @@
                     <div style={{display:"flex",gap:10,marginTop:3,flexWrap:"wrap"}}>
                       {c.telefono && <span style={{fontSize:12,color:"#79828B"}}>📞 {c.telefono}</span>}
                       {tieneCuenta(c) && <span style={{fontSize:12,color:"#6B4E8E",fontWeight:600}}>💳 Cta Cte</span>}
+                      {c.minorista===true && <span data-minorista style={{fontSize:12,color:"#8A5A00",fontWeight:600}}>🛍️ Minorista</span>}
                     </div>
                     {c.direccion && <div style={{fontSize:12,color:"#79828B",marginTop:2}}>📍 {c.direccion}</div>}
                   </div>
@@ -412,6 +420,7 @@
             telefono: "",
             direccion: "",
             cuentaCorriente: !!(opciones && opciones.cuentaCorriente),
+            ...(opciones && opciones.minorista ? { minorista: true } : {}),
             ultimoContacto: new Date().toISOString(),
             ultimoPedidoRegistrado: SersaleBase.hoy(),
             creadoEn: new Date().toISOString()
@@ -666,6 +675,7 @@
       const [entrega, setEntrega] = useState("");
       const [items, setItems] = useState([{categoria:"",producto:"",cantidad:"",unidad:"kg",obs:""}]);
       const [tipo, setTipo] = useState("");
+      const [venta, setVenta] = useState("mayorista");
       const [obsGeneral, setObsGeneral] = useState("");
       const [clientesDB, setClientesDB] = useState([]);
       const [saldoCC, setSaldoCC] = useState(null);
@@ -694,6 +704,8 @@
         if (val==="Otro" && buscado && !clienteCustom.trim()) setClienteCustom(buscado);
         const found = clientesDB.find(c=>c.nombre===val);
         setCuentaCorriente(!!(found && found.cuentaCorriente));
+        // El cliente ya clasificado trae su venta elegida; se puede cambiar para este pedido.
+        setVenta(found && found.minorista===true ? "minorista" : "mayorista");
         if (!val || val==="Otro") return;
         try {
           // La cuenta se busca aunque la ficha no tenga la marca: las que se abren
@@ -765,8 +777,10 @@
         if (!val.length) return falta("Agregá al menos un producto");
         try {
           const { db, collection, addDoc, Timestamp } = fb();
+          const ventaPropia = pmnVentaAGuardar(venta, clientesDB.find(c=>SersaleBase.mismoNombre(c.nombre, nombreCliente)));
           const pedidoRef = await addDoc(collection(db,"pedidos"), {
             cliente: nombreCliente, cuentaCorriente, tipo,
+            ...(ventaPropia ? { venta: ventaPropia } : {}),
             fechaPedido: Timestamp.now(),
             fechaPedidoISO: new Date().toISOString(),
             fechaEntrega: entrega,
@@ -795,7 +809,7 @@
             } catch(e){ console.error("[Pedido] No se pudo anotar el pendiente en la cuenta corriente:", e); sinPendiente = true; }
           }
           // Mark client as contacted for alerts/suggestions
-          marcarContacto(nombreCliente, { cuentaCorriente });
+          marcarContacto(nombreCliente, { cuentaCorriente, minorista: venta==="minorista" });
           if (sinPendiente) SersaleUI.toast("Pedido guardado. No se pudo anotar el pendiente en la cuenta corriente: el cargo se hace con el remito.", { tipo: "info", ms: 6000 });
           else SersaleUI.toast("Pedido guardado", { tipo: "ok" });
           onSaved();
@@ -848,6 +862,7 @@
                 </button>
               ))}
             </div>
+            <PmnVenta valor={venta} onChange={setVenta} />
             <label style={{display:"block",fontWeight:600,fontSize:13,color:"#3A424A",marginBottom:6}}>Fecha de entrega</label>
             <input type="date" style={{width:"100%",padding:"12px 14px",borderRadius:12,border:"1.5px solid #D8DCE0",fontSize:14,background:"#fff",outline:"none",marginBottom:16}}
               value={entrega} onChange={e=>setEntrega(e.target.value)} min={today()} />
