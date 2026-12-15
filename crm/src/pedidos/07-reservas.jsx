@@ -647,6 +647,29 @@
       });
       return Array.from(mapa.values()).sort((a, b) => b.kgMax - a.kgMax || b.kg - a.kg || String(a.item).localeCompare(String(b.item), "es"));
     }
+    /** Cuántas unidades hay de cada kilaje pedido: [{ clave, texto, cantidad }], del más chico al más grande. */
+    function rsvPorKilaje(lista) {
+      const mapa = new Map();
+      lista.forEach(r => {
+        const min = SersaleBase.redondear(Number(r.kg) || 0, 3), max = SersaleBase.redondear(rsvKgHasta(r) || min, 3);
+        const k = min + "-" + max;
+        if (!mapa.has(k)) mapa.set(k, { clave: k, min, max, texto: max > 0 ? rsvKgRango(min, max) : "sin kilos", cantidad: 0 });
+        mapa.get(k).cantidad += rsvCant(r);
+      });
+      return Array.from(mapa.values()).sort((a, b) => a.min - b.min || a.max - b.max);
+    }
+    /** El detalle por kilaje de un producto: un recuadro por kilaje con la cantidad de unidades. */
+    function RsvKilajes({ lista, item }) {
+      return (
+        <div data-rsv-kilajes={item} style={{display:"flex",gap:6,flexWrap:"wrap",padding:"4px 0 6px"}}>
+          {rsvPorKilaje(lista).map(x => (
+            <span key={x.clave} data-rsv-kilaje style={{padding:"4px 10px",borderRadius:8,background:"#F0E7D9",color:"#3A424A",fontSize:13,whiteSpace:"nowrap"}}>
+              <strong style={{color:"#784212",fontSize:14}}>{x.cantidad}</strong> de {x.texto}
+            </span>
+          ))}
+        </div>
+      );
+    }
 
     /**
      * Arma una vista agrupada: qué reservas entran (filtro o búsqueda) y sus bloques, con
@@ -672,7 +695,8 @@
       grupos.forEach(g => {
         // Lo que hay que tener se cuenta sobre lo que todavía no se entregó (si queda algo).
         const porEntregar = g.filas.filter(r => r.estado !== "entregada");
-        g.suma = rsvSuma(porEntregar.length > 0 ? porEntregar : g.filas);
+        g.aContar = porEntregar.length > 0 ? porEntregar : g.filas;
+        g.suma = rsvSuma(g.aContar);
         g.pendientes = porEntregar.length;
         g.totales = g.suma.cantidad + (g.suma.cantidad === 1 ? " reserva" : " reservas") + " · " + rsvKgRango(g.suma.kg, g.suma.kgMax);
         g.porItem = [];
@@ -1000,7 +1024,8 @@
       (modo !== "lista" ? [] : rsvOrdenar(pendientes, "reserva")).forEach(r => {
         const nombre = rsvItemDeLista(r.item, deLista) || "(sin ítem)";
         const k = SersaleBase.norm(nombre);
-        if (!porItem.has(k)) porItem.set(k, { item: nombre, cantidad: 0, kg: 0, kgMax: 0 });
+        if (!porItem.has(k)) porItem.set(k, { item: nombre, cantidad: 0, kg: 0, kgMax: 0, reservas: [] });
+        porItem.get(k).reservas.push(r);
         porItem.get(k).cantidad += rsvCant(r);
         porItem.get(k).kg += rsvKgTot(r);
         porItem.get(k).kgMax += rsvKgMax(r);
@@ -1141,6 +1166,12 @@
                                       {porItem.map(x => <span key={x.item} style={{padding:"3px 9px",borderRadius:99,background:"#EDEEF0",color:"#3A424A",fontSize:12,fontWeight:600}}>{x.texto}</span>)}
                                     </div>
                                   )}
+                                  {modo === "producto" && (
+                                    <div style={{padding:"8px 0 4px",borderBottom:"1px solid #EDEEF0"}}>
+                                      <div style={{fontSize:12,fontWeight:700,color:"#5C666F"}}>Cuántos de cada kilaje</div>
+                                      <RsvKilajes lista={g.aContar} item={g.titulo} />
+                                    </div>
+                                  )}
                                   {g.filas.map(r => (
                                     <ReservaFila key={r.id} r={r} vista={modo} abierta={filaAbierta === r.id} onAbrir={setFilaAbierta} lugar={lugar[r.id]} hoy={hoyDia}
                                       ocupado={cambiando || eliminando} onEditar={alEditar} onEstado={alCambiarEstado} onEliminar={alEliminar} onComprobante={alComprobante} onRemito={alRemito} />
@@ -1167,9 +1198,12 @@
                         <span>Qué hay que tener ({resumen.length})</span><span style={{fontSize:13,letterSpacing:0,textTransform:"none"}}>{resumenAbierto ? "Ocultar ▴" : "Ver ▾"}</span>
                       </button>
                       {resumenAbierto && resumen.map(x => (
-                        <div key={x.item} style={{display:"flex",justifyContent:"space-between",gap:10,fontSize:13,padding:"3px 0",color:"#191E23"}}>
-                          <span style={{overflowWrap:"anywhere"}}>{x.item} <span style={{color:"#79828B"}}>× {x.cantidad}</span></span>
-                          <strong style={{...dato,flexShrink:0}}>{rsvKgRango(x.kg, x.kgMax)}</strong>
+                        <div key={x.item}>
+                          <div style={{display:"flex",justifyContent:"space-between",gap:10,fontSize:13,padding:"3px 0",color:"#191E23"}}>
+                            <span style={{overflowWrap:"anywhere"}}>{x.item} <span style={{color:"#79828B"}}>× {x.cantidad}</span></span>
+                            <strong style={{...dato,flexShrink:0}}>{rsvKgRango(x.kg, x.kgMax)}</strong>
+                          </div>
+                          <RsvKilajes lista={x.reservas} item={x.item} />
                         </div>
                       ))}
                       {totalRestaMax > 0 && <div style={{marginTop:6,fontSize:12,color:"#5C666F"}}>Resta cobrar al entregar: <strong style={dato}>{totalResta > 0 ? rsvMontoRango(totalResta, totalRestaMax) : "hasta " + SersaleBase.fmtMonto(totalRestaMax)}</strong></div>}

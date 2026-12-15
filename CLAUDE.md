@@ -181,6 +181,15 @@ activo y lee la planilla con una cuenta de servicio de Google de solo lectura.
 - Catálogo: botón Aumento / Bonificación. La bonificación se guarda en
   `aumento.pct` en negativo.
 
+**Reservas: cantidades por kilaje** (15/12/2026, versión `f9af2faea484` en el real
+y en el de prueba): en "Por producto" y en el resumen de "Lista", cuántas unidades
+hay de cada kilaje pedido (`rsvPorKilaje`, `RsvKilajes`). Se agrupa por el kilaje
+tal como se cargó ("10 kg" y "10 a 12 kg" van separados) y no cuenta las entregadas.
+
+**Cupo de Firebase** (14/12/2026): la base rechazó todo con 429 "Quota exceeded"
+(el CRM parecía sin conexión y Ventas no guardaba). Falta saber qué consume tanto;
+para verlo hace falta la consola de Firebase con la sesión del dueño.
+
 Pendiente de que el dueño confirme desde su iPhone:
 
 - Que guardar una reserva funcione contra la base real (las reglas de Firestore
