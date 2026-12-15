@@ -35,7 +35,7 @@
   <script src="vendor/react.production.min.js"></script>
   <script src="vendor/react-dom.production.min.js"></script>
   <script type="module">
-    import { db, collection, addDoc, getDocs, getDoc, setDoc, doc, updateDoc, deleteDoc, query, orderBy, where, Timestamp, onSnapshot, increment, runTransaction, writeBatch, getDocsFromServer, getDocFromCache, precalentar } from "./js/fb.js";
+    import { db, collection, addDoc, getDocs, getDoc, setDoc, doc, updateDoc, deleteDoc, query, orderBy, limit, where, Timestamp, onSnapshot, increment, runTransaction, writeBatch, getDocsFromServer, getDocFromCache, precalentar } from "./js/fb.js";
     // Traer de entrada las colecciones que usan casi todas las pantallas: así
     // al cambiar de vista los datos ya están en el teléfono.
     // Los movimientos de cuenta corriente y los precios por cliente NO van acá: son
@@ -45,7 +45,7 @@
       ? ["pedidos"]
       : ["pedidos", "clientes", "cuentas_corrientes", "reservas"]);
     window.__db = db;
-    window.__fb = { collection, addDoc, getDocs, getDoc, setDoc, doc, updateDoc, deleteDoc, query, orderBy, where, Timestamp, onSnapshot, increment, runTransaction, writeBatch, getDocsFromServer };
+    window.__fb = { collection, addDoc, getDocs, getDoc, setDoc, doc, updateDoc, deleteDoc, query, orderBy, limit, where, Timestamp, onSnapshot, increment, runTransaction, writeBatch, getDocsFromServer };
     window.__fbReady = true;
     // Catálogo de productos guardado (config/productos). La app (js/pedidos.js)
     // arranca casi siempre antes de que esta lectura termine y ya copió la lista

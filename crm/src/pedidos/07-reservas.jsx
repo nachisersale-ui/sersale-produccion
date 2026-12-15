@@ -732,16 +732,17 @@
     // para ir tachando lo que se separa. Abajo, reserva por reserva y en orden de retiro, los
     // días uno atrás del otro (antes cada día abría una hoja, aunque tuviera una sola reserva).
     // Sin precios ni señas: es para el depósito.
-    function rsvPlanillaPDF(pendientes, soloDia, sucursal) {
+    // `nov` (07-reservas-novedades.jsx): qué cambió desde la planilla anterior; va primero.
+    function rsvPlanillaPDF(pendientes, soloDia, sucursal, nov) {
       // Si achicando un poco los renglones entra en menos hojas, sale achicada.
       let mejor = null;
       [6.6, 6, 5.4].forEach(alto => {
-        const doc = rsvPlanillaDibujar(pendientes, soloDia, sucursal, alto);
+        const doc = rsvPlanillaDibujar(pendientes, soloDia, sucursal, alto, nov);
         if (!mejor || doc.getNumberOfPages() < mejor.getNumberOfPages()) mejor = doc;
       });
       return mejor;
     }
-    function rsvPlanillaDibujar(pendientes, soloDia, sucursal, alto) {
+    function rsvPlanillaDibujar(pendientes, soloDia, sucursal, alto, nov) {
       const deSucursal = sucursal ? RSV_SUCURSALES.find(x => x.id === sucursal) : null;
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF({ unit: "mm", format: "a4" });
@@ -761,6 +762,7 @@
       const lista = pendientes.filter(r => soloDia === undefined || String(r.fechaRetiro || "") === soloDia);
       const dias = Array.from(new Set(lista.map(r => String(r.fechaRetiro || "")))).sort((a, b) => (a || "9999").localeCompare(b || "9999"));
       const totalTexto = l => { const s = rsvSuma(l); return s.cantidad + (s.cantidad === 1 ? " reserva" : " reservas") + "  ·  " + rsvKgRango(s.kg, s.kgMax) + " en total"; };
+      const novDe = new Map(((nov && nov.lista) || []).filter(n => n.tipo !== "baja").map(n => [n.r.id, n]));
       let y = 0;
 
       function cabeceraHoja() {
@@ -776,19 +778,82 @@
         y += 5;
       }
 
+      // "LECHÓN: 2 de 9 kg, 1 de 10 kg   |   CORDERO: 1 de 12 kg", en los renglones que haga falta.
+      function enRenglones(porItem, inicio) {
+        letra(false, 8.5, NEGRO);
+        const renglones = [inicio];
+        porItem.forEach((g, i) => rsvPorKilaje(g.reservas).forEach((x, j) => {
+          // Se corta entre un kilaje y otro, nunca entre la cantidad y sus kilos.
+          const antes = renglones[renglones.length - 1];
+          const trozo = (j === 0 ? txt(g.item) + ": " : "") + x.cantidad + " de " + x.texto;
+          const junto = antes + (antes === "" || (i === 0 && j === 0) ? "" : j > 0 ? ", " : "   |   ") + trozo;
+          if (antes !== "" && doc.getTextWidth(junto) > pw - 4) renglones.push(trozo); else renglones[renglones.length - 1] = junto;
+        }));
+        return renglones;
+      }
+
+      // ── 0) Novedades: lo que cambió desde la planilla anterior ──
+      function novedades() {
+        if (!nov) return;
+        const desde = nov.base ? "desde la planilla del " + rsnCuando(nov.base) : "desde lo último que se imprimió";
+        if (!nov.lista.length) {
+          doc.setFillColor(232, 234, 236); doc.rect(mx, y - 3.5, pw, 6, "F");
+          letra(true, 9.5, NEGRO); doc.text("SIN NOVEDADES " + desde, mx + 2, y + 0.7);
+          y += 8;
+          return;
+        }
+        const barra = sigue => {
+          doc.setFillColor(...ROJO); doc.rect(mx, y - 3.5, pw, 6.4, "F");
+          letra(true, 10.5, [255, 255, 255]); doc.text("NOVEDADES" + (sigue ? " (continúa)" : ""), mx + 2, y + 1);
+          const ancho = doc.getTextWidth("NOVEDADES" + (sigue ? " (continúa)" : ""));
+          letra(false, 8.5, [255, 255, 255]); doc.text(desde + "  ·  " + rsnResumen(nov.lista), mx + ancho + 5, y + 1);
+          y += 2.9;
+        };
+        barra(false);
+        const nuevas = nov.lista.filter(n => n.tipo === "nueva").map(n => n.r);
+        if (nuevas.length) {
+          const renglones = enRenglones(rsvPorItem(nuevas, deLista), "Hay que sumar  ");
+          letra(true, 8.5, NEGRO);
+          renglones.forEach((t, i) => doc.text(t, mx + 2, y + 3.9 + i * 3.8));
+          y += renglones.length * 3.8 + 2;
+          doc.setDrawColor(190); doc.setLineWidth(0.2); doc.line(mx, y, W - mx, y);
+        }
+        const ROTULO = { nueva: "NUEVA", cambio: "CAMBIÓ", baja: "YA NO VA" };
+        const nx = [mx, mx + 8, mx + 26, mx + 68, mx + 100, mx + 130, mx + 146], hf = 7;
+        nov.lista.forEach(n => {
+          if (y + hf > fondo) { doc.addPage(); cabeceraHoja(); barra(true); }
+          const t = y + hf / 2 + 1.3;
+          doc.setDrawColor(60); doc.setLineWidth(0.35); doc.rect(nx[0] + 2, y + (hf - 3.9) / 2, 3.9, 3.9);
+          letra(true, 8.5, ROJO); doc.text(ROTULO[n.tipo], nx[1] + 1, t);
+          letra(true, 9.5, NEGRO); doc.text(corto(n.r.cliente, nx[3] - nx[2] - 2), nx[2] + 1, t);
+          letra(false, 9.5, NEGRO); doc.text(corto(n.r.item, nx[4] - nx[3] - 2), nx[3] + 1, t);
+          letra(true, 9.5, NEGRO); doc.text(corto(rsvKgTexto(n.r), nx[5] - nx[4] - 2), nx[4] + 1, t);
+          letra(false, 8.5, NEGRO); doc.text(n.r.fechaRetiro ? SersaleBase.fmtFechaCorta(n.r.fechaRetiro) : "a conf.", nx[5] + 1, t);
+          const nota = [deSucursal ? "" : rsvSucursalNombre(n.r), txt(n.nota), n.tipo === "baja" ? "" : txt(n.r.obs)].filter(Boolean).join(" · "), libre = W - mx - nx[6] - 1;
+          letra(false, 7.5, GRIS);
+          const partes = doc.splitTextToSize(nota, libre);
+          if (partes.length < 2) doc.text(nota, nx[6], t);
+          else { doc.text(partes[0], nx[6], t - 1.5); doc.text(corto(partes.slice(1).join(" "), libre), nx[6], t + 1.5); }
+          y += hf;
+          doc.setDrawColor(215); doc.setLineWidth(0.2); doc.line(mx, y, W - mx, y);
+        });
+        y += 7;
+      }
+
       // ── 1) Stock: cuántas unidades de cada kilaje ──
       const sep = 6, anchoCol = (pw - sep) / 2, lado = 3.9, paso = 5.2, altoFila = 6;
       const xCasillas = 43, porRenglon = Math.floor((anchoCol - xCasillas) / paso);
       function stock() {
+        const aApartar = l => l.filter(r => novDe.has(r.id) && novDe.get(r.id).stock), hayNuevas = aApartar(lista).length > 0;
         letra(true, 10, ROJO);
         doc.text("QUÉ HAY QUE TENER", mx, y);
         const ancho = doc.getTextWidth("QUÉ HAY QUE TENER");
         letra(false, 8.5, GRIS);
-        doc.text((dias.length === 1 ? rsvDiaTexto(dias[0]) + "  ·  " : "") + totalTexto(lista) + "  ·  tachar una casilla por cada unidad que se separa", mx + ancho + 3, y);
+        doc.text((dias.length === 1 ? rsvDiaTexto(dias[0]) + "  ·  " : "") + totalTexto(lista) + "  ·  tachar una casilla por cada unidad que se separa" + (hayNuevas ? " (sombreadas, las nuevas)" : ""), mx + ancho + 3, y);
         y += 2.5;
         const col = [y, y]; // hasta dónde llega cada una de las dos columnas
         rsvPorItem(lista, deLista).forEach(g => {
-          const filas = rsvPorKilaje(g.reservas);
+          const filas = rsvPorKilaje(g.reservas), nuevas = new Map(rsvPorKilaje(aApartar(g.reservas)).map(x => [x.clave, x.cantidad]));
           let c = col[0] <= col[1] ? 0 : 1;
           const titulo = sigue => {
             const x = mx + c * (anchoCol + sep), der = g.cantidad + (g.cantidad === 1 ? " unidad" : " unidades") + "  ·  " + rsvKgRango(g.kg, g.kgMax);
@@ -820,7 +885,10 @@
                 doc.text("de " + f.texto, x + 11, yf + 4.4);
               }
               doc.setDrawColor(50); doc.setLineWidth(0.3);
-              for (let i = 0; i < Math.min(porRenglon, f.cantidad - desde); i++) doc.rect(x + xCasillas + i * paso, yf + 1, lado, lado);
+              // Las últimas casillas, sombreadas, son las unidades que no estaban en la planilla anterior.
+              const deAntes = f.cantidad - (nuevas.get(f.clave) || 0);
+              doc.setFillColor(205, 205, 205);
+              for (let i = 0; i < Math.min(porRenglon, f.cantidad - desde); i++) doc.rect(x + xCasillas + i * paso, yf + 1, lado, lado, desde + i < deAntes ? "S" : "FD");
               col[c] += altoFila;
             }
             doc.setDrawColor(215); doc.setLineWidth(0.2);
@@ -856,17 +924,7 @@
       }
       // Con varios días, cada uno repite sus cantidades por kilaje (arriba está la suma de todos).
       function renglonesKilajes(porItem) {
-        if (dias.length < 2) return [];
-        letra(false, 8.5, NEGRO);
-        const renglones = [""];
-        porItem.forEach((g, i) => rsvPorKilaje(g.reservas).forEach((x, j) => {
-          // Se corta entre un kilaje y otro, nunca entre la cantidad y sus kilos.
-          const antes = renglones[renglones.length - 1];
-          const trozo = (j === 0 ? txt(g.item) + ": " : "") + x.cantidad + " de " + x.texto;
-          const junto = antes + (antes === "" ? "" : j > 0 ? ", " : "   |   ") + trozo;
-          if (antes !== "" && doc.getTextWidth(junto) > pw - 4) renglones.push(trozo); else renglones[renglones.length - 1] = junto;
-        }));
-        return renglones;
+        return dias.length < 2 ? [] : enRenglones(porItem, "");
       }
       function detalle() {
         dias.forEach((dia, n) => {
@@ -890,7 +948,10 @@
             const t = y + alto / 2 + 1.3;
             doc.setDrawColor(60); doc.setLineWidth(0.35); doc.rect(cx[0] + 2, y + (alto - 3.9) / 2, 3.9, 3.9);
             letra(false, 8, GRIS); doc.text(String(i + 1), cx[1] + 2, t);
-            letra(true, 9.5, NEGRO); doc.text(corto(r.cliente, anchos[2] - 2), cx[2] + 1, t);
+            const marca = novDe.has(r.id) ? (novDe.get(r.id).tipo === "nueva" ? "NUEVA" : "CAMBIÓ") : "";
+            letra(true, 6.5, ROJO); doc.text(marca, cx[3] - 1, t - 0.2, { align: "right" });
+            const anchoMarca = marca ? doc.getTextWidth(marca) + 1.5 : 0;
+            letra(true, 9.5, NEGRO); doc.text(corto(r.cliente, anchos[2] - 2 - anchoMarca), cx[2] + 1, t);
             letra(false, 9.5, NEGRO); doc.text(corto(rsvItemDeLista(r.item, deLista), anchos[3] - 2), cx[3] + 1, t);
             letra(true, 9.5, NEGRO); doc.text(corto(rsvKgTexto(r), anchos[4] - 2), cx[4] + 1, t);
             if (!deSucursal) { letra(true, 8, NEGRO); doc.text(rsvSucursal(r) === "caballito" ? "CABALLITO" : "P. PATRICIOS", cx[5] + 1, t); }
@@ -911,6 +972,7 @@
       }
 
       cabeceraHoja();
+      novedades();
       stock();
       detalle();
       const hojas = doc.getNumberOfPages();
@@ -982,6 +1044,7 @@
       const [plegados, setPlegados] = useState({}); // grupos cerrados a mano
       const [filaAbierta, setFilaAbierta] = useState(null);
       const [entrega, setEntrega] = useState(null); // reserva que se está entregando con remito
+      const ultimaPlanilla = useRsnUltima(); // para decir qué hay de nuevo desde la última
       function elegirModo(m) { setModo(m); setFilaAbierta(null); try { sessionStorage.setItem("sersale_rsv_modo", m); } catch (e) {} }
 
       // La lista se mantiene al día sola (también con lo que carga otro teléfono).
@@ -1130,7 +1193,18 @@
         try {
           const para = dia === undefined ? pendientes : pendientes.filter(r => String(r.fechaRetiro || "") === dia);
           if (para.length === 0) { SersaleUI.toast("No hay reservas pendientes para la planilla.", { tipo: "info" }); return; }
-          rsvPlanillaPDF(pendientes, dia, suc).save(rsvPlanillaArchivo(dia, suc));
+          // Sin saber cuál fue la última (sin señal) no se inventan novedades ni se pisa lo guardado.
+          const comparada = ultimaPlanilla === undefined || copia.nuncaBajadas ? null : rsnComparar(para, reservas || [], ultimaPlanilla, suc, dia);
+          rsvPlanillaPDF(pendientes, dia, suc, comparada && comparada.nov).save(rsvPlanillaArchivo(dia, suc));
+          if (!comparada) SersaleUI.toast("La planilla sale completa, pero sin marcar las novedades: no se pudo consultar cuál fue la última.", { tipo: "info" });
+          else if (!comparada.guardar) SersaleUI.toast("No cambió nada desde la última: es la misma planilla.", { tipo: "info" });
+          else {
+            const { db, collection, addDoc } = fb();
+            addDoc(collection(db, RSN_COLECCION), comparada.doc).catch(e => {
+              console.error(e);
+              SersaleUI.toast("La planilla salió, pero no quedó guardada: la próxima no va a marcar bien las novedades.", { tipo: "error" });
+            });
+          }
         } catch (e) {
           console.error(e);
           SersaleUI.toast("No se pudo armar la planilla. Probá de nuevo.", { tipo: "error" });
@@ -1221,6 +1295,7 @@
                               <strong style={dato}>{pendientes.length}</strong> pendientes · <strong style={dato}>{rsvKgRango(totalKg, totalKgMax)}</strong> · <span style={{color:"#2F6B4F"}}><strong style={dato}>{SersaleBase.fmtMonto(totalSenas)}</strong> en señas</span>
                             </div>
                             <button onClick={()=>planilla(undefined)} style={{minHeight:44,padding:"0 14px",borderRadius:10,border:"none",background:"#2A333B",color:"#fff",fontWeight:700,fontSize:13,cursor:"pointer",whiteSpace:"nowrap"}}>🖨️ Planilla para el depósito</button>
+                            <RsnUltima ultima={ultimaPlanilla} pendientes={ultimaPlanilla ? rsnComparar(pendientes, reservas || [], ultimaPlanilla, suc).pendientes : 0} />
                           </div>
                         )}
                         {grupos.length === 0 && (

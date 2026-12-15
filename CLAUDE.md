@@ -192,6 +192,20 @@ cantidad de cada kilaje con una casilla por unidad para ir tachando del stock; a
 el detalle por día, un día atrás del otro (ya no abre una hoja por día). Prueba los
 renglones en tres altos y se queda con el que gasta menos hojas. Sin precios ni señas.
 
+**Reservas: novedades en la planilla del depósito** (15/12/2026, versión
+`f2b508a3ac91` en el real y en el de prueba):
+`crm/src/pedidos/07-reservas-novedades.jsx` (prefijo `rsn`). Cada planilla emitida
+queda en la colección nueva `reservas_planillas` con una copia de lo que salió impreso
+(sin precios, señas ni contacto) y la siguiente arranca con "NOVEDADES": nuevas, con
+cambios y las que ya no van; las casillas nuevas salen sombreadas.
+
+- Cada documento acumula todo lo impreso (`impresas`) y cuándo se imprimió cada alcance
+  (`alcances`: sucursal y día): alcanza con leer el último. Una reserva es "nueva" solo
+  si ya se había impreso una planilla donde tendría que haber estado.
+- Si no cambió nada, se repite la misma planilla con las mismas novedades y no se guarda
+  otra. "No la imprimí" borra la última para volver a comparar con la anterior.
+- No está en el backup (es un registro de impresiones, no datos del negocio).
+
 **Leer pedido** (15/12/2026, versión `ed982dd337d0` en el real y en el de prueba):
 `crm/src/pedidos/07-lector-pedidos.jsx` (prefijo `lec`). Desde Pedidos o desde
 Comercial (📷): foto (hasta 3) o texto + cliente → abre la venta rápida o el pedido
