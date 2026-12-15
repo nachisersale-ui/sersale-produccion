@@ -147,10 +147,11 @@
     if (rvpedidosLeerDudas().length) rvpedidosVigilarDudas();
 
     // ── MODAL VENTA RAPIDA ──────────────────────────────────
-    function ModalVentaRapida({ clienteInicial, clientes, onClose, onGuardado }) {
+    // `inicial` (opcional, lo manda "Leer pedido"): { items, obs, lector } ya completos para revisar.
+    function ModalVentaRapida({ clienteInicial, inicial, clientes, onClose, onGuardado }) {
       const [cliente, setCliente] = useState(clienteInicial||"");
-      const [items, setItems] = useState([{producto:"",cantidad:"",unidad:"kg",precio:""}]);
-      const [obs, setObs] = useState("");
+      const [items, setItems] = useState(()=>inicial ? inicial.items : [{producto:"",cantidad:"",unidad:"kg",precio:""}]);
+      const [obs, setObs] = useState(inicial ? inicial.obs : "");
       const [clientesLista, setClientesLista] = useState(clientes||[]);
       // Ids del pedido y del movimiento de esta venta: si hay que reintentar
       // después de un error, se corrige lo mismo en vez de cargar la venta dos veces.
@@ -187,6 +188,7 @@
         if(!filas.length) return falta("Agregá al menos un producto con cantidad");
         const montoFinal = Math.round(totalVenta);
         if(montoFinal<=0) return falta("Ingresá los precios para calcular el total");
+        if(!(await lecConfirmarDudas(items))) return;
         const sinPrecio = filas.filter(f=>!(f.precio>0));
         if(sinPrecio.length) {
           const uno = sinPrecio.length===1;
@@ -323,6 +325,8 @@
                 </div>
               )}
 
+              <LecOriginal lector={inicial && inicial.lector} />
+
               {/* Items */}
               <label style={{display:"block",fontWeight:700,fontSize:13,color:"#3A424A",marginBottom:8}}>Productos *</label>
               {items.map((it,i)=>(
@@ -334,8 +338,8 @@
                       <button onClick={()=>remItem(i)} aria-label={"Quitar fila "+(i+1)} style={{width:32,border:"none",borderRadius:9,background:"#F7EAEA",color:"#A4232A",fontSize:16,cursor:"pointer",flexShrink:0}}>×</button>
                     )}
                   </div>
-                  <div style={{display:"grid",gridTemplateColumns:"1fr 80px 1fr",gap:6}}>
-                    <SersaleBase.InputDecimal style={{padding:"9px 10px",borderRadius:9,border:"1.5px solid #D8DCE0",fontSize:13,background:"#fff"}}
+                  <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) 80px minmax(0,1fr)",gap:6}}>
+                    <SersaleBase.InputDecimal style={{width:"100%",minWidth:0,padding:"9px 10px",borderRadius:9,border:"1.5px solid #D8DCE0",fontSize:13,background:"#fff"}}
                       placeholder="Cant." value={it.cantidad} onChange={e=>updItem(i,"cantidad",e.target.value)} />
                     <select style={{padding:"9px 6px",borderRadius:9,border:"1.5px solid #D8DCE0",fontSize:12,background:"#fff"}}
                       value={it.unidad} onChange={e=>updItem(i,"unidad",e.target.value)}>
@@ -347,6 +351,7 @@
                         placeholder="Precio" value={it.precio} onChange={v=>updItem(i,"precio",v)} />
                     </div>
                   </div>
+                  <LecNota item={it} onRevisado={()=>updItem(i,"lector",{...it.lector,duda:""})} />
                 </div>
               ))}
               <button onClick={addItem}

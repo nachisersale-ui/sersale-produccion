@@ -448,6 +448,7 @@
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit, minmax(280px, 1fr))",gap:12}}>
               {[
                 {key:"comercial", icon:"💼", label:"Comercial",  desc:"Cargar y gestionar pedidos",            color:"#A4232A", showBadge:false},
+                {key:"lector",    icon:"📷", label:"Leer pedido", desc:"Cargar un pedido con una foto o un mensaje", color:"#2F6B4F", showBadge:false},
                 {key:"deposito",  icon:"🏭", label:"Depósito",   desc:"Ver pedidos a preparar y despachar",    color:"#26536E", showBadge:true},
                 {key:"director",  icon:"📊", label:"Director",   desc:"Panel general y cuentas corrientes",    color:"#2A333B", showBadge:true},
                 {key:"reservas",  icon:"🎄", label:"Reservas fin de año", desc:"Lechón, cordero y encargos para las fiestas", color:"#A8702A", showBadge:false},
@@ -668,15 +669,16 @@
       );
     }
 
-    function NuevoPedido({ onBack, onSaved }) {
+    // `inicial` (opcional, lo manda "Leer pedido"): { cliente, tipo, entrega, items, obs, lector } para revisar.
+    function NuevoPedido({ onBack, onSaved, inicial }) {
       const [cliente, setCliente] = useState("");
       const [clienteCustom, setClienteCustom] = useState("");
       const [cuentaCorriente, setCuentaCorriente] = useState(false);
-      const [entrega, setEntrega] = useState("");
-      const [items, setItems] = useState([{categoria:"",producto:"",cantidad:"",unidad:"kg",obs:""}]);
-      const [tipo, setTipo] = useState("");
+      const [entrega, setEntrega] = useState(inicial ? inicial.entrega : "");
+      const [items, setItems] = useState(()=>inicial ? inicial.items.map(it=>({...it})) : [{categoria:"",producto:"",cantidad:"",unidad:"kg",obs:""}]);
+      const [tipo, setTipo] = useState(inicial ? inicial.tipo : "");
       const [venta, setVenta] = useState("mayorista");
-      const [obsGeneral, setObsGeneral] = useState("");
+      const [obsGeneral, setObsGeneral] = useState(inicial ? inicial.obs : "");
       const [clientesDB, setClientesDB] = useState([]);
       const [saldoCC, setSaldoCC] = useState(null);
       const consultaSaldo = React.useRef(0);
@@ -718,6 +720,12 @@
           if (turno === consultaSaldo.current) SersaleUI.toast("No se pudo consultar el saldo de la cuenta corriente.", { tipo: "error" });
         }
       }
+
+      // Viene de "Leer pedido" con el cliente elegido: apenas están las fichas se marca igual que
+      // si se tocara en la lista (cuenta corriente, saldo, minorista).
+      useEffect(()=>{
+        if (inicial && !cliente && clientesDB.length) onSelectCliente(inicial.cliente);
+      },[clientesDB]);
 
       // Volver con un pedido a medio cargar: se pregunta antes de perderlo.
       async function volver() {
@@ -772,9 +780,11 @@
           if (!prod) return falta(`Al ítem ${i+1} le falta el producto`);
           if (!cant) return falta(`Al ítem ${i+1} (${prod}) le falta la cantidad`);
           if (!(parseFloat(cant) > 0)) return falta(`La cantidad del ítem ${i+1} (${prod}) tiene que ser mayor a 0`);
-          val.push(it);
+          const { lector, ...limpio } = it; // lo del lector es para revisar en pantalla: no se guarda
+          val.push(limpio);
         }
         if (!val.length) return falta("Agregá al menos un producto");
+        if (!(await lecConfirmarDudas(items))) return;
         try {
           const { db, collection, addDoc, Timestamp } = fb();
           const ventaPropia = pmnVentaAGuardar(venta, clientesDB.find(c=>SersaleBase.mismoNombre(c.nombre, nombreCliente)));
@@ -826,6 +836,7 @@
             <div style={{flex:1,fontWeight:800,fontSize:16}}>Nuevo Pedido</div>
           </div>
           <div style={{padding:20}}>
+            <LecOriginal lector={inicial && inicial.lector} />
             <label style={{display:"block",fontWeight:600,fontSize:13,color:"#3A424A",marginBottom:6}}>Cliente</label>
             <SelectorClienteBuscable valor={cliente} onChange={onSelectCliente} clientes={todosClientes} />
             {cliente==="Otro" && (
@@ -899,6 +910,7 @@
                 </div>
                 <input style={{width:"100%",padding:"10px 14px",borderRadius:12,border:"1.5px solid #D8DCE0",fontSize:13,background:"#fff",marginTop:8}}
                   placeholder="Observación (opcional)" value={item.obs} onChange={e=>updItem(i,"obs",e.target.value)} />
+                <LecNota item={item} onRevisado={()=>updItem(i,"lector",{...item.lector,duda:""})} />
               </div>
             ))}
             <button onClick={addItem} style={{width:"100%",padding:12,borderRadius:12,border:"2px dashed #A4232A",background:"transparent",cursor:"pointer",fontWeight:600,fontSize:14,color:"#A4232A",marginBottom:16}}>

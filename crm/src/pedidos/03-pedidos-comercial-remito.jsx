@@ -245,6 +245,7 @@
       const [tab, setTab] = useState("pedidos");
       const [pedidos, setPedidos] = useState(null);
       const [mostrarNuevo, setMostrarNuevo] = useState(false);
+      const [mostrarLector, setMostrarLector] = useState(false);
       const [mostrarClientes, setMostrarClientes] = useState(false);
       const [mostrarProductos, setMostrarProductos] = useState(false);
       const [saldoCC, setSaldoCC] = useState(null); // null=sin CC, number=saldo
@@ -310,6 +311,7 @@
       },[]);
 
       if (mostrarNuevo) return <NuevoPedido onBack={()=>setMostrarNuevo(false)} onSaved={()=>{ setMostrarNuevo(false); cargar(); }} />;
+      if (mostrarLector) return <LectorPedido onBack={()=>{ setMostrarLector(false); cargar(); }} />;
       if (mostrarClientes) return <GestionClientes onBack={()=>setMostrarClientes(false)} />;
       if (mostrarProductos) return <GestionProductos onBack={()=>setMostrarProductos(false)} />;
       if (editandoPedido) return <EditarPedido pedido={editandoPedido} onBack={()=>setEditandoPedido(null)} onSaved={()=>{ setEditandoPedido(null); cargar(); }} />;
@@ -329,6 +331,7 @@
             <div style={{flex:1,fontWeight:800,fontSize:16}}>Comercial</div>
             <button onClick={()=>setMostrarClientes(true)} style={{background:"rgba(255,255,255,0.2)",color:"#fff",border:"1px solid rgba(255,255,255,0.4)",borderRadius:8,padding:"6px 10px",cursor:"pointer",fontSize:13,fontWeight:700}}>👥</button>
             <button onClick={()=>setMostrarProductos(true)} style={{background:"rgba(255,255,255,0.2)",color:"#fff",border:"1px solid rgba(255,255,255,0.4)",borderRadius:8,padding:"6px 10px",cursor:"pointer",fontSize:13,fontWeight:700}}>🥩</button>
+            <button onClick={()=>setMostrarLector(true)} aria-label="Leer pedido" style={{background:"rgba(255,255,255,0.2)",color:"#fff",border:"1px solid rgba(255,255,255,0.4)",borderRadius:8,padding:"6px 10px",cursor:"pointer",fontSize:13,fontWeight:700}}>📷</button>
             <button onClick={()=>setMostrarNuevo(true)} style={{background:"rgba(255,255,255,0.2)",color:"#fff",border:"1px solid rgba(255,255,255,0.4)",borderRadius:8,padding:"6px 12px",cursor:"pointer",fontSize:13,fontWeight:700}}>+ Nuevo</button>
           </div>
           <PmnFiltro valor={venta} cuenta={cuentaVenta} onChange={v=>{ setVenta(v); pmnGuardarFiltro(v); }} />

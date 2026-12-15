@@ -1071,6 +1071,7 @@
           {vista==="comercial"     && <VistaComercial onBack={()=>setVista("home")} onRefreshParent={()=>{}} />}
           {vista==="deposito"      && <VistaDeposito  onBack={esOperario ? null : ()=>setVista("home")} modoOperario={esOperario} />}
           {vista==="director"      && <VistaDirector  onBack={()=>setVista("home")} />}
+          {vista==="lector"        && <LectorPedido   onBack={()=>setVista("home")} />}
           {vista==="clientes"      && <GestionClientes onBack={()=>setVista("home")} />}
           {vista==="reservas"      && <Reservas onBack={()=>setVista("home")} />}
           {vista==="muestras"      && <Muestras onBack={()=>setVista("home")} />}

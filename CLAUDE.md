@@ -192,6 +192,24 @@ cantidad de cada kilaje con una casilla por unidad para ir tachando del stock; a
 el detalle por día, un día atrás del otro (ya no abre una hoja por día). Prueba los
 renglones en tres altos y se queda con el que gasta menos hojas. Sin precios ni señas.
 
+**Leer pedido** (15/12/2026, versión `ed982dd337d0` en el real y en el de prueba):
+`crm/src/pedidos/07-lector-pedidos.jsx` (prefijo `lec`). Desde Pedidos o desde
+Comercial (📷): foto (hasta 3) o texto + cliente → abre la venta rápida o el pedido
+nuevo de siempre ya completos. La IA nunca guarda: guarda la persona.
+
+- Propone venta rápida o pedido según las últimas 10 cargas de ese cliente. En venta
+  rápida completa el último precio cobrado; lo dudoso va en amarillo y pregunta antes
+  de guardar; avisa si lo mismo ya se cargó hoy o ayer.
+- `NuevoPedido` y `ModalVentaRapida` aceptan `inicial`. El campo `lector` de cada ítem
+  es solo de pantalla: no se guarda en Firestore.
+- Función `crm/netlify/functions/leer-pedido.mjs` (`/api/leer-pedido`, sin dependencias,
+  solo Director con sesión), modelo `claude-opus-5-5`. Variable `ANTHROPIC_API_KEY` en
+  los dos sitios: **vence el 15/12/2027**. La carga el dueño con
+  `crm/tools/guardar-clave-ia.ps1` (espera a que copie la clave y comprueba que quedó)
+  y después hay que volver a publicar.
+- La sesión de Netlify CLI existe solo dentro de la app de Claude (AppData propio): un
+  comando corrido desde afuera no la ve, salvo que la busque como hace ese script.
+
 **Cupo de Firebase** (14/12/2026): la base rechazó todo con 429 "Quota exceeded"
 (el CRM parecía sin conexión y Ventas no guardaba). Causa probable, medida en el
 código: abrir Pedidos bajaba unos 4.400 registros y el cupo gratis es de 50.000

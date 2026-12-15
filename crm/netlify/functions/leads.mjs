@@ -100,7 +100,7 @@ export async function uidDelPase(pase, m) {
 }
 
 /** La cuenta sola no alcanza (cualquiera puede crearse una): tiene que ser un Director activo. */
-async function esDirector(uid, pase, m) {
+export async function esDirector(uid, pase, m) {
   const res = await m.fetch(URL_ACCESO + encodeURIComponent(uid), { headers: { Authorization: "Bearer " + pase } });
   if (res.status === 404 || res.status === 403 || res.status === 401) return false;
   if (!res.ok) throw new Error("accesos HTTP " + res.status);
