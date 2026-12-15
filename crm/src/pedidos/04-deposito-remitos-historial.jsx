@@ -371,12 +371,16 @@
         window.location.href = "index.html";
       }
 
-      const soloActivos = (snap) => snap.docs.map(d=>({id:d.id,...d.data()})).filter(p=>!["despachado","cancelado"].includes(p.estado));
+      // Por fecha de entrega. Se ordena acá y no en la consulta: con orderBy Firestore la toma como
+      // otra consulta y cobra de nuevo todos los pedidos, que ya están bajados (ver js/fb.js).
+      const soloActivos = (snap) => snap.docs.map(d=>({id:d.id,...d.data()}))
+        .filter(p=>p.fechaEntrega!==undefined && !["despachado","cancelado"].includes(p.estado))
+        .sort((a,b)=>{ const x=String(a.fechaEntrega||""), y=String(b.fechaEntrega||""); return x<y ? -1 : x>y ? 1 : 0; });
 
       async function cargar() {
         try {
-          const { db, collection, query, getDocs, orderBy } = fb();
-          const snap = await getDocs(query(collection(db,"pedidos"), orderBy("fechaEntrega","asc")));
+          const { db, collection, getDocs } = fb();
+          const snap = await getDocs(collection(db,"pedidos"));
           setPedidos(soloActivos(snap));
           setErrorCarga(false);
           return true;
@@ -478,8 +482,8 @@
         function escuchar() {
           if (!vivo || cortar) return;
           try {
-            const { db, collection, query, orderBy, onSnapshot } = fb();
-            cortar = onSnapshot(query(collection(db,"pedidos"), orderBy("fechaEntrega","asc")),
+            const { db, collection, onSnapshot } = fb();
+            cortar = onSnapshot(collection(db,"pedidos"),
               (snap) => {
                 // Lista vacía que no viene del servidor sino de lo guardado en el teléfono: puede ser
                 // un teléfono que nunca bajó los pedidos y no logra conectar. Ahí no se afirma "No hay

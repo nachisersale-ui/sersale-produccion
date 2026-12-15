@@ -38,9 +38,12 @@
     import { db, collection, addDoc, getDocs, getDoc, setDoc, doc, updateDoc, deleteDoc, query, orderBy, where, Timestamp, onSnapshot, increment, runTransaction, writeBatch, getDocsFromServer, getDocFromCache, precalentar } from "./js/fb.js";
     // Traer de entrada las colecciones que usan casi todas las pantallas: así
     // al cambiar de vista los datos ya están en el teléfono.
+    // Los movimientos de cuenta corriente y los precios por cliente NO van acá: son
+    // miles de registros, cada uno es una lectura del cupo diario de Firebase y se
+    // agotaba (14/12/2026). Se bajan solos la primera vez que una pantalla los pide.
     precalentar(sessionStorage.getItem("sersale_role") === "operario"
       ? ["pedidos"]
-      : ["pedidos", "clientes", "cuentas_corrientes", "cc_movimientos", "precios_cliente", "reservas"]);
+      : ["pedidos", "clientes", "cuentas_corrientes", "reservas"]);
     window.__db = db;
     window.__fb = { collection, addDoc, getDocs, getDoc, setDoc, doc, updateDoc, deleteDoc, query, orderBy, where, Timestamp, onSnapshot, increment, runTransaction, writeBatch, getDocsFromServer };
     window.__fbReady = true;

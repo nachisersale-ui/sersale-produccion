@@ -1034,10 +1034,11 @@
         let unsub = null, cortado = false;
         function init() {
           if (cortado) return;
-          const { db, collection, query, orderBy, onSnapshot } = fb();
+          const { db, collection, onSnapshot } = fb();
           // Badge: pedidos pendientes desde última visita
-          const q = query(collection(db,"pedidos"), orderBy("fechaPedido","desc"));
-          unsub = onSnapshot(q, (snap) => {
+          // Sin orderBy a propósito: así es la misma escucha que ya mantiene js/fb.js. Con otro
+          // orden, Firestore la toma como otra consulta y cobra todos los pedidos dos veces.
+          unsub = onSnapshot(collection(db,"pedidos"), (snap) => {
             pendientesISO.current = snap.docs.map(d => d.data())
               .filter(data => data.estado==="pendiente" && typeof data.fechaPedidoISO === "string")
               .map(data => data.fechaPedidoISO);

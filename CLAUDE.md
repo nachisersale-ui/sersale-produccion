@@ -187,8 +187,14 @@ hay de cada kilaje pedido (`rsvPorKilaje`, `RsvKilajes`). Se agrupa por el kilaj
 tal como se cargó ("10 kg" y "10 a 12 kg" van separados) y no cuenta las entregadas.
 
 **Cupo de Firebase** (14/12/2026): la base rechazó todo con 429 "Quota exceeded"
-(el CRM parecía sin conexión y Ventas no guardaba). Falta saber qué consume tanto;
-para verlo hace falta la consola de Firebase con la sesión del dueño.
+(el CRM parecía sin conexión y Ventas no guardaba). Causa probable, medida en el
+código: abrir Pedidos bajaba unos 4.400 registros y el cupo gratis es de 50.000
+lecturas por día. Desde el 15/12/2026 (versión `4bc7a45889d6`, en el real y en el de
+prueba) baja unos 1.100: `cc_movimientos` y `precios_cliente` no se precalientan (se
+bajan cuando una pantalla los pide) y `pedidos` se escucha siempre sin `orderBy`,
+porque con otro orden Firestore lo cobra como otra consulta. Lo cuida
+`cupo-lecturas.test.mjs`. El consumo real por día no se pudo ver: hace falta la
+consola de Firebase con la sesión del dueño.
 
 Pendiente de que el dueño confirme desde su iPhone:
 
