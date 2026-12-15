@@ -186,6 +186,12 @@ y en el de prueba): en "Por producto" y en el resumen de "Lista", cuántas unida
 hay de cada kilaje pedido (`rsvPorKilaje`, `RsvKilajes`). Se agrupa por el kilaje
 tal como se cargó ("10 kg" y "10 a 12 kg" van separados) y no cuenta las entregadas.
 
+**Reservas: planilla del depósito** (15/12/2026, versión `03c80ad35144` en el real y
+en el de prueba; `rsvPlanillaPDF` / `rsvPlanillaDibujar`): arriba, por producto, la
+cantidad de cada kilaje con una casilla por unidad para ir tachando del stock; abajo,
+el detalle por día, un día atrás del otro (ya no abre una hoja por día). Prueba los
+renglones en tres altos y se queda con el que gasta menos hojas. Sin precios ni señas.
+
 **Cupo de Firebase** (14/12/2026): la base rechazó todo con 429 "Quota exceeded"
 (el CRM parecía sin conexión y Ventas no guardaba). Causa probable, medida en el
 código: abrir Pedidos bajaba unos 4.400 registros y el cupo gratis es de 50.000

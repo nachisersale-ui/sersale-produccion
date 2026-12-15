@@ -728,14 +728,25 @@
     }
 
     // ── Planilla para el depósito (PDF) ──
-    // Qué hay que preparar cada día: un resumen por producto y el detalle reserva por
-    // reserva, con una casilla para ir tildando. Sin precios ni señas: es para el depósito.
+    // Arriba, el stock que hace falta: por producto y por kilaje, con una casilla por unidad
+    // para ir tachando lo que se separa. Abajo, reserva por reserva y en orden de retiro, los
+    // días uno atrás del otro (antes cada día abría una hoja, aunque tuviera una sola reserva).
+    // Sin precios ni señas: es para el depósito.
     function rsvPlanillaPDF(pendientes, soloDia, sucursal) {
+      // Si achicando un poco los renglones entra en menos hojas, sale achicada.
+      let mejor = null;
+      [6.6, 6, 5.4].forEach(alto => {
+        const doc = rsvPlanillaDibujar(pendientes, soloDia, sucursal, alto);
+        if (!mejor || doc.getNumberOfPages() < mejor.getNumberOfPages()) mejor = doc;
+      });
+      return mejor;
+    }
+    function rsvPlanillaDibujar(pendientes, soloDia, sucursal, alto) {
       const deSucursal = sucursal ? RSV_SUCURSALES.find(x => x.id === sucursal) : null;
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF({ unit: "mm", format: "a4" });
       const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
-      const mx = 12, pw = W - mx * 2;
+      const mx = 10, pw = W - mx * 2, fondo = H - 11;
       const deLista = rsvItemsDeLista();
       const txt = v => String(v == null ? "" : v).replace(/\s+/g, " ").trim();
       const corto = (t, ancho) => {
@@ -744,96 +755,169 @@
         while (t.length > 1 && doc.getTextWidth(t + "...") > ancho) t = t.slice(0, -1);
         return t + "...";
       };
-      const ahora = new Date();
-      const generada = SersaleBase.fmtFecha(SersaleBase.hoy()) + " " + SersaleBase.fmtHora(ahora);
-      const dias = Array.from(new Set(pendientes.map(r => String(r.fechaRetiro || ""))))
-        .filter(d => soloDia === undefined || d === soloDia)
-        .sort((a, b) => (a || "9999").localeCompare(b || "9999"));
+      const letra = (negrita, cuerpo, color) => { doc.setFont("helvetica", negrita ? "bold" : "normal"); doc.setFontSize(cuerpo); doc.setTextColor(...color); };
+      const NEGRO = [25, 25, 25], GRIS = [90, 90, 90], ROJO = [164, 35, 42];
+      const generada = SersaleBase.fmtFecha(SersaleBase.hoy()) + " " + SersaleBase.fmtHora(new Date());
+      const lista = pendientes.filter(r => soloDia === undefined || String(r.fechaRetiro || "") === soloDia);
+      const dias = Array.from(new Set(lista.map(r => String(r.fechaRetiro || "")))).sort((a, b) => (a || "9999").localeCompare(b || "9999"));
+      const totalTexto = l => { const s = rsvSuma(l); return s.cantidad + (s.cantidad === 1 ? " reserva" : " reservas") + "  ·  " + rsvKgRango(s.kg, s.kgMax) + " en total"; };
       let y = 0;
-      // Con las dos sucursales juntas se suma una columna angosta que dice por cuál retira
-      // (cx[6]); con una sola, la planilla queda como siempre y lo dice el título.
-      const cx = deSucursal
-        ? [mx, mx + 8, mx + 17, mx + 17 + pw * 0.27, mx + 17 + pw * 0.5, mx + 17 + pw * 0.66]
-        : [mx, mx + 8, mx + 17, mx + 17 + pw * 0.25, mx + 17 + pw * 0.45, mx + 17 + pw * 0.735, mx + 17 + pw * 0.615];
-      const finKilos = deSucursal ? cx[5] : cx[6];
-      function cabeceraHoja(dia, sigue) {
-        y = 14;
-        doc.setFont("helvetica", "bold"); doc.setFontSize(13); doc.setTextColor(164, 35, 42);
-        doc.text("FRIGORÍFICO SERSALE", mx, y);
-        doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(110);
-        doc.text("Planilla para el depósito  ·  generada el " + generada, W - mx, y, { align: "right" });
-        y += 4;
-        doc.setDrawColor(164, 35, 42); doc.setLineWidth(0.6); doc.line(mx, y, W - mx, y);
-        y += 8;
-        doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.setTextColor(25);
+
+      function cabeceraHoja() {
+        y = 12;
+        letra(true, 13, NEGRO);
         doc.text("RESERVAS PARA PREPARAR" + (deSucursal ? "  ·  RETIRO POR " + deSucursal.nombre.toUpperCase() : ""), mx, y);
-        y += 7;
-        doc.setFontSize(12); doc.setTextColor(164, 35, 42);
-        doc.text(rsvDiaTexto(dia).toUpperCase() + (sigue ? "  (continúa)" : ""), mx, y);
-        y += 6;
-      }
-      function cabeceraDetalle() {
-        doc.setFillColor(42, 51, 59); doc.rect(mx, y, pw, 6.5, "F");
-        doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.setTextColor(255);
-        doc.text("LISTO", cx[0] + 0.6, y + 4.4);
-        doc.text("N°", cx[1] + 2, y + 4.4);
-        doc.text("CLIENTE", cx[2] + 1, y + 4.4);
-        doc.text("QUÉ LLEVA", cx[3] + 1, y + 4.4);
-        doc.text("KILOS", cx[4] + 1, y + 4.4);
-        if (!deSucursal) doc.text("RETIRA POR", cx[6] + 1, y + 4.4);
-        doc.text("OBSERVACIONES", cx[5] + 1, y + 4.4);
-        y += 6.5;
-      }
-      dias.forEach((dia, n) => {
-        if (n > 0) doc.addPage();
-        const delDia = pendientes.filter(r => String(r.fechaRetiro || "") === dia);
-        cabeceraHoja(dia, false);
-        // Resumen: cuánto hay que tener de cada cosa
-        const suma = rsvSuma(delDia);
-        doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(60);
-        doc.text(suma.cantidad + (suma.cantidad === 1 ? " reserva" : " reservas") + "  ·  " + rsvKgRango(suma.kg, suma.kgMax) + " en total", mx, y);
+        letra(true, 9, ROJO);
+        doc.text("FRIGORÍFICO SERSALE", W - mx, y - 3, { align: "right" });
+        letra(false, 7.5, GRIS);
+        doc.text("Generada el " + generada, W - mx, y + 0.6, { align: "right" });
+        y += 2.5;
+        doc.setDrawColor(...ROJO); doc.setLineWidth(0.6); doc.line(mx, y, W - mx, y);
         y += 5;
-        doc.setFillColor(237, 238, 240); doc.rect(mx, y, pw * 0.6, 6, "F");
-        doc.setFont("helvetica", "bold"); doc.setFontSize(7.5); doc.setTextColor(60);
-        doc.text("QUÉ HAY QUE TENER", mx + 2, y + 4.1);
-        doc.text("CANTIDAD", mx + pw * 0.34, y + 4.1);
-        doc.text("KILOS", mx + pw * 0.45, y + 4.1);
-        y += 6;
-        const porItem = rsvPorItem(delDia, deLista);
-        porItem.forEach(g => {
-          doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(25);
-          doc.text(corto(g.item, pw * 0.32), mx + 2, y + 4.6);
-          doc.setFont("helvetica", "normal");
-          doc.text(String(g.cantidad), mx + pw * 0.34, y + 4.6);
-          doc.text(rsvKgRango(g.kg, g.kgMax), mx + pw * 0.45, y + 4.6);
-          doc.setDrawColor(225); doc.setLineWidth(0.2); doc.line(mx, y + 6.4, mx + pw * 0.6, y + 6.4);
-          y += 6.4;
-        });
-        y += 6;
-        // Detalle: por producto y, dentro de cada uno, por orden de reserva
-        cabeceraDetalle();
-        let nro = 0;
-        porItem.forEach(g => {
-          rsvOrdenar(g.reservas, "reserva").forEach(r => {
-            if (y + 8 > H - 12) { doc.addPage(); cabeceraHoja(dia, true); cabeceraDetalle(); }
-            nro += 1;
-            doc.setDrawColor(60); doc.setLineWidth(0.35); doc.rect(cx[0] + 1.6, y + 1.6, 4.2, 4.2);
-            doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(110);
-            doc.text(String(nro), cx[1] + 2, y + 5);
-            doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.setTextColor(25);
-            doc.text(corto(r.cliente, cx[3] - cx[2] - 3), cx[2] + 1, y + 5);
-            doc.setFont("helvetica", "normal");
-            doc.text(corto(rsvItemDeLista(r.item, deLista), cx[4] - cx[3] - 3), cx[3] + 1, y + 5);
-            doc.setFont("helvetica", "bold");
-            doc.text(corto(rsvKgTexto(r), finKilos - cx[4] - 2), cx[4] + 1, y + 5);
-            if (!deSucursal) { doc.setFontSize(8.5); doc.text(rsvSucursal(r) === "caballito" ? "CABALLITO" : "P. PATRICIOS", cx[6] + 1, y + 5); doc.setFontSize(10); }
-            doc.setFont("helvetica", "normal"); doc.setFontSize(8.5); doc.setTextColor(70);
-            doc.text(corto(r.obs, mx + pw - cx[5] - 2), cx[5] + 1, y + 5);
-            doc.setDrawColor(215); doc.setLineWidth(0.2); doc.line(mx, y + 7.6, W - mx, y + 7.6);
-            y += 7.6;
+      }
+
+      // ── 1) Stock: cuántas unidades de cada kilaje ──
+      const sep = 6, anchoCol = (pw - sep) / 2, lado = 3.9, paso = 5.2, altoFila = 6;
+      const xCasillas = 43, porRenglon = Math.floor((anchoCol - xCasillas) / paso);
+      function stock() {
+        letra(true, 10, ROJO);
+        doc.text("QUÉ HAY QUE TENER", mx, y);
+        const ancho = doc.getTextWidth("QUÉ HAY QUE TENER");
+        letra(false, 8.5, GRIS);
+        doc.text((dias.length === 1 ? rsvDiaTexto(dias[0]) + "  ·  " : "") + totalTexto(lista) + "  ·  tachar una casilla por cada unidad que se separa", mx + ancho + 3, y);
+        y += 2.5;
+        const col = [y, y]; // hasta dónde llega cada una de las dos columnas
+        rsvPorItem(lista, deLista).forEach(g => {
+          const filas = rsvPorKilaje(g.reservas);
+          let c = col[0] <= col[1] ? 0 : 1;
+          const titulo = sigue => {
+            const x = mx + c * (anchoCol + sep), der = g.cantidad + (g.cantidad === 1 ? " unidad" : " unidades") + "  ·  " + rsvKgRango(g.kg, g.kgMax);
+            doc.setFillColor(232, 234, 236); doc.rect(x, col[c], anchoCol, 5.6, "F");
+            letra(false, 8.5, NEGRO);
+            const libre = anchoCol - doc.getTextWidth(der) - 7;
+            letra(true, 9.5, NEGRO);
+            doc.text(corto(g.item + (sigue ? " (continúa)" : ""), libre), x + 2, col[c] + 4);
+            letra(false, 8.5, NEGRO);
+            doc.text(der, x + anchoCol - 2, col[c] + 4, { align: "right" });
+            col[c] += 5.6;
+          };
+          const lugar = h => {
+            if (col[c] + h <= fondo) return false;
+            doc.addPage(); cabeceraHoja(); col[0] = y; col[1] = y; c = 0;
+            return true;
+          };
+          lugar(5.6 + altoFila);
+          titulo(false);
+          filas.forEach(f => {
+            // De a un renglón de casillas, para que una cantidad grande pueda seguir en otra hoja.
+            for (let desde = 0; desde < f.cantidad; desde += porRenglon) {
+              if (lugar(altoFila)) titulo(true);
+              const x = mx + c * (anchoCol + sep), yf = col[c];
+              if (desde === 0) {
+                letra(true, 11, NEGRO);
+                doc.text(String(f.cantidad), x + 9, yf + 4.4, { align: "right" });
+                letra(false, 10, NEGRO);
+                doc.text("de " + f.texto, x + 11, yf + 4.4);
+              }
+              doc.setDrawColor(50); doc.setLineWidth(0.3);
+              for (let i = 0; i < Math.min(porRenglon, f.cantidad - desde); i++) doc.rect(x + xCasillas + i * paso, yf + 1, lado, lado);
+              col[c] += altoFila;
+            }
+            doc.setDrawColor(215); doc.setLineWidth(0.2);
+            doc.line(mx + c * (anchoCol + sep), col[c], mx + c * (anchoCol + sep) + anchoCol, col[c]);
           });
+          col[c] += 2.5;
         });
-      });
+        y = Math.max(col[0], col[1]) + 3;
+      }
+
+      // ── 2) Detalle: cada reserva, agrupadas por día ──
+      // Con las dos sucursales juntas se suma una columna que dice por cuál retira.
+      const anchos = deSucursal ? [8, 8, 50, 40, 32] : [8, 8, 44, 36, 31, 23]; // lo que sobra, observaciones
+      const cx = [mx]; anchos.forEach((a, i) => cx.push(cx[i] + a));
+      const cObs = cx[cx.length - 1];
+      function cabeceraDetalle() {
+        doc.setFillColor(42, 51, 59); doc.rect(mx, y, pw, 5.2, "F");
+        letra(true, 7, [255, 255, 255]);
+        const t = y + 3.6;
+        doc.text("LISTO", cx[0] + 0.5, t); doc.text("N°", cx[1] + 2, t); doc.text("CLIENTE", cx[2] + 1, t); doc.text("QUÉ LLEVA", cx[3] + 1, t); doc.text("KILOS", cx[4] + 1, t);
+        if (!deSucursal) doc.text("RETIRA POR", cx[5] + 1, t);
+        doc.text("OBSERVACIONES", cObs + 1, t);
+        y += 5.2;
+      }
+      function barraDia(dia, delDia, sigue) {
+        doc.setFillColor(244, 228, 229); doc.rect(mx, y, pw, 5.8, "F");
+        letra(true, 9.5, ROJO);
+        const t = rsvDiaTexto(dia).toUpperCase() + (sigue ? "  (continúa)" : "");
+        doc.text(t, mx + 2, y + 4.1);
+        letra(false, 8.5, GRIS);
+        doc.text(totalTexto(delDia), W - mx - 2, y + 4.1, { align: "right" });
+        y += 5.8;
+      }
+      // Con varios días, cada uno repite sus cantidades por kilaje (arriba está la suma de todos).
+      function renglonesKilajes(porItem) {
+        if (dias.length < 2) return [];
+        letra(false, 8.5, NEGRO);
+        const renglones = [""];
+        porItem.forEach((g, i) => rsvPorKilaje(g.reservas).forEach((x, j) => {
+          // Se corta entre un kilaje y otro, nunca entre la cantidad y sus kilos.
+          const antes = renglones[renglones.length - 1];
+          const trozo = (j === 0 ? txt(g.item) + ": " : "") + x.cantidad + " de " + x.texto;
+          const junto = antes + (antes === "" ? "" : j > 0 ? ", " : "   |   ") + trozo;
+          if (antes !== "" && doc.getTextWidth(junto) > pw - 4) renglones.push(trozo); else renglones[renglones.length - 1] = junto;
+        }));
+        return renglones;
+      }
+      function detalle() {
+        dias.forEach((dia, n) => {
+          const delDia = lista.filter(r => String(r.fechaRetiro || "") === dia);
+          const porItem = rsvPorItem(delDia, deLista);
+          const filas = porItem.reduce((l, g) => l.concat(rsvOrdenar(g.reservas, "reserva")), []);
+          const renglones = renglonesKilajes(porItem), altoKilajes = renglones.length ? renglones.length * 3.8 + 1.6 : 0;
+          // El nombre del día no queda solo al pie: entra con sus dos primeras reservas o pasa de hoja.
+          const hoja = y + (n === 0 ? 5.2 : 0) + 5.8 + altoKilajes + Math.min(2, filas.length) * alto > fondo;
+          if (hoja) { doc.addPage(); cabeceraHoja(); }
+          if (hoja || n === 0) cabeceraDetalle();
+          barraDia(dia, delDia, false);
+          if (renglones.length) {
+            letra(false, 8.5, NEGRO);
+            renglones.forEach((t, i) => doc.text(t, mx + 2, y + 3.6 + i * 3.8));
+            y += altoKilajes;
+            doc.setDrawColor(190); doc.setLineWidth(0.2); doc.line(mx, y, W - mx, y);
+          }
+          filas.forEach((r, i) => {
+            if (y + alto > fondo) { doc.addPage(); cabeceraHoja(); cabeceraDetalle(); barraDia(dia, delDia, true); }
+            const t = y + alto / 2 + 1.3;
+            doc.setDrawColor(60); doc.setLineWidth(0.35); doc.rect(cx[0] + 2, y + (alto - 3.9) / 2, 3.9, 3.9);
+            letra(false, 8, GRIS); doc.text(String(i + 1), cx[1] + 2, t);
+            letra(true, 9.5, NEGRO); doc.text(corto(r.cliente, anchos[2] - 2), cx[2] + 1, t);
+            letra(false, 9.5, NEGRO); doc.text(corto(rsvItemDeLista(r.item, deLista), anchos[3] - 2), cx[3] + 1, t);
+            letra(true, 9.5, NEGRO); doc.text(corto(rsvKgTexto(r), anchos[4] - 2), cx[4] + 1, t);
+            if (!deSucursal) { letra(true, 8, NEGRO); doc.text(rsvSucursal(r) === "caballito" ? "CABALLITO" : "P. PATRICIOS", cx[5] + 1, t); }
+            const obs = txt(r.obs), anchoObs = W - mx - cObs - 2;
+            letra(false, 8, GRIS);
+            if (doc.getTextWidth(obs) <= anchoObs) doc.text(obs, cObs + 1, t);
+            else { // larga: en dos renglones de letra más chica
+              letra(false, 6.5, GRIS);
+              const partes = doc.splitTextToSize(obs, anchoObs);
+              doc.text(partes[0], cObs + 1, t - 1.4);
+              if (partes.length > 1) doc.text(corto(partes.slice(1).join(" "), anchoObs), cObs + 1, t + 1.1);
+            }
+            y += alto;
+            doc.setDrawColor(215); doc.setLineWidth(0.2); doc.line(mx, y, W - mx, y);
+          });
+          y += 2.5;
+        });
+      }
+
+      cabeceraHoja();
+      stock();
+      detalle();
+      const hojas = doc.getNumberOfPages();
+      for (let i = 1; i <= hojas && hojas > 1; i++) {
+        doc.setPage(i); letra(false, 7.5, GRIS);
+        doc.text("Hoja " + i + " de " + hojas, W - mx, H - 6, { align: "right" });
+      }
       return doc;
     }
     const rsvPlanillaArchivo = (soloDia, sucursal) => "Reservas para preparar - " + (sucursal ? RSV_SUCURSALES.find(x => x.id === sucursal).nombre + " - " : "") + (soloDia === undefined ? "todas" : soloDia ? SersaleBase.fmtFecha(soloDia).replace(/\//g, "-") : "retiro a confirmar") + ".pdf";

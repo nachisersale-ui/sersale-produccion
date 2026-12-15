@@ -60,7 +60,7 @@ test("cantidad: 2 lechones de 10 a 12 kg son 20 a 24 kg; los kilos, lo que hay q
     const pdf = await pdfTexto(d);
     assert.ok(pdf.includes("2 reservas  \xb7  29 a 33 kg en total"));
     assert.ok(pdf.includes("(2 \xd7 10 a 12 kg)") && pdf.includes("(9 kg)"));
-    assert.ok(/\(LECH\xd3N\)[^]{0,200}\(3\)[^]{0,200}\(29 a 33 kg\)/.test(pdf), "hay que tener 3 lechones");
+    assert.ok(pdf.includes("(LECH\xd3N)") && pdf.includes("(3 unidades  \xb7  29 a 33 kg)"), "hay que tener 3 lechones");
 
     // Lista de siempre: el resumen de arriba también cuenta 3.
     await p.getByRole("tab", { name: "Lista" }).click();

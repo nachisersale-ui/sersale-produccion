@@ -193,15 +193,15 @@ test("filtros rápidos, búsqueda, y las vistas «Por producto» y «Por cliente
   }
 });
 
-test("planilla para el depósito: una hoja por día con el resumen por producto y el detalle para tildar, sin precios", async () => {
+test("planilla para el depósito: las cantidades por kilaje y el detalle para tildar, los días seguidos en la misma hoja, sin precios", async () => {
   const h = await abrir();
   const p = h.page;
   try {
     let [d] = await Promise.all([p.waitForEvent("download"), p.getByRole("button", { name: "🖨️ Planilla para el depósito" }).click()]);
     assert.equal(d.suggestedFilename(), "Reservas para preparar - todas.pdf");
     let t = await pdfTexto(d);
-    assert.equal(hojas(t), 4, "una hoja por día de retiro");
-    for (const x of ["FRIGORÍFICO SERSALE", "RESERVAS PARA PREPARAR", "JUEVES 05/11/2026", "JUEVES 24/12/2026", "JUEVES 31/12/2026", "RETIRO A CONFIRMAR", "30 a 32 kg en total", "QUÉ HAY QUE TENER", "LECHÓN", "CORDERO", "COCHINILLO", "Marta Gómez", "Pedro Ruiz", "Abierto al medio", "8 a 10 kg", "LISTO"]) {
+    assert.equal(hojas(t), 1, "cuatro días con pocas reservas entran en una sola hoja");
+    for (const x of ["FRIGORÍFICO SERSALE", "RESERVAS PARA PREPARAR", "JUEVES 05/11/2026", "JUEVES 24/12/2026", "JUEVES 31/12/2026", "RETIRO A CONFIRMAR", "30 a 32 kg en total", "6 reservas", "de 8 a 10 kg", "de 9 kg", "LECHÓN: 1 de 10 kg, 1 de 12 kg", "QUÉ HAY QUE TENER", "LECHÓN", "CORDERO", "COCHINILLO", "Marta Gómez", "Pedro Ruiz", "Abierto al medio", "8 a 10 kg", "LISTO"]) {
       assert.ok(t.includes(x), "la planilla dice «" + x + "»");
     }
     assert.ok(!t.includes("Juan Vera"), "lo ya entregado no va");
